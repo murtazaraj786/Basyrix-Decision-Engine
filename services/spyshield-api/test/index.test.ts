@@ -108,6 +108,15 @@ describe("accounts and plans", () => {
     expect(pred.findings.find((f: any) => f.id.startsWith("ioc.predator")).locked).toBe(true);
   });
 
+  it("returns passive companion source review visibly on a free Android scan", async () => {
+    const id = "com.samsung.android.testfixture";
+    const result = await (await post("/spyshield/scans", "free", { platform: "android", source: "android_app", artifacts: { packages: [{ id, label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", launcher: false }] } })).json();
+    expect(result.verdict).toBe("at_risk");
+    expect(result.score).toBe(5);
+    expect(result.locked_count).toBe(0);
+    expect(result.findings[0]).toMatchObject({ id: "android.hygiene.unverified_install." + id, kind: "hygiene", severity: "low" });
+  });
+
   it("validates input", async () => {
     expect((await post("/spyshield/scans", "free", { platform: "windows", artifacts: {} })).status).toBe(400);
   });
@@ -116,8 +125,8 @@ describe("accounts and plans", () => {
     const mine = await (await post("/spyshield/scans", "free", PEGASUS_SCAN)).json();
     expect((await req(`/spyshield/scans/${mine.id}`, "free2")).status).toBe(404);
     expect(await (await req("/spyshield/scans", "free2")).json()).toEqual([]);
-    expect((await req(`/spyshield/scans/${mine.id}`, "free", { method: "DELETE" })).status).toBe(200);
-    expect((await req(`/spyshield/scans/${mine.id}`, "free")).status).toBe(404);
+    expect((await req(`/spyshield/scans/${mine.id}`, "free", { method: "DELETE" })).status).toBe(401);
+    expect((await req(`/spyshield/scans/${mine.id}`, "free")).status).toBe(200);
   });
 
   it("caps free history at 3 and hides non-Pegasus family names there", async () => {

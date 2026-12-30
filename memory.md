@@ -2154,3 +2154,59 @@ and broadened it: "build software to do what they do at scale", "Data rails but 
   security audits, key maintenance and Android release remain separate.
 - Local routing regression scenarios and actionlint pass. Production behavior requires
   a main release after merge. Details: `docs/ci-and-deployments.md`.
+
+## 2026-12-25: Basyrix Code (GitHub connector, pipeline security, builder)
+
+Owner asked for a code and app builder that works on GitHub repositories, using Council's models, a GitHub
+connector in Connections, and DevSecOps for customers' pipelines. Built on `feature/basyrix-code`:
+`services/code-api`, `frontends/code`, `app/code.html`, a GitHub card on `/connectors`, and
+`POST /council/complete` (admin only) so Council stays the single model layer. Customers (`secops:write`) get
+the connector, scans and fixes; the builder is platform admin only. Not deployed by this entry: it needs the
+vault key and hostname steps in `services/code-api/README.md`. Tested against a fake GitHub, not the live API.
+
+PR #162 was merged and deployed the same day; the vault key and hostname workflows ran successfully. Code then got its
+own `code` surface and the `code` and `code_approver` roles, so access no longer rides on `secops:write`. The legacy
+`customer` role deliberately does not include it.
+Builder sessions each get a Cloudflare Container to build and test in (`services/code-api/sandbox`), with registry-only egress and no
+credentials. The registry egress path through the container proxy is untested until the first deployment.
+
+26 December 2026, `feature/code-branches-ci`: Code sessions can start from any branch, commit to a new or existing one with
+their own message, skip the pull request, and watch or start CI. New GitHub connections ask for Actions write; older ones
+need it added on GitHub.
+
+26 December 2026, `feature/code-any-branch`: everything in Code works on any branch. Pipeline scans and fixes take a branch
+(results are kept per branch, and only the default branch is marked down for missing protection), a CI page runs, re-runs and
+cancels workflows on any branch without a session, and a session can move its draft onto newer pushes (`src/merge.ts`).
+Default and protected branches still cannot be committed to. Tested against a simulated GitHub only.
+
+26 December 2026, `fix/code-pull-request-422`: first real use found that GitHub puts the reason for a 422 in `errors`, which was
+dropped, so a refused pull request read "Validation Failed" and the non-draft fallback never ran. Code now shows the reason and
+says the commit stands. Seen on a branch that shares no history with the default branch, where no pull request is possible.
+
+26 December 2026, `feature/code-chat-ci`: the Code builder manages CI from the chat (list, logs, wait, start, re-run, cancel,
+draft workflow repairs) and has a **Repair** button on failed runs. Its container is now one bash session with `gh`, open internet and
+full use of the workspace's GitHub connection. The owner asked for no blocks; the token is added outside the container
+(`services/code-api/src/egress.ts`) and writes are audited. Tried in the real image under `wrangler dev`, with GitHub writes faked.
+
+27 December 2026, `feature/cloudflare-code-mode`: the Code builder can run a script over several files at once with Cloudflare Code
+Mode (`services/code-api/src/codemode.ts`), behind the same file rules as its other tools. Tested in the local Workers runtime, not
+deployed. `.mcp.json` gives coding agents Cloudflare's Code Mode API server; each person signs in and picks its permissions.
+
+29 December 2026, `perf/auth-one-trip-self-hosted-maps`: the owner reported lag on one page. Shield's database is in Western Europe and
+the `auth` database is in Eastern North America, so a Shield API call crossed the Atlantic twice just to check the session. The shared
+middleware (TypeScript and Rust) now reads the session and user rows together, in one trip. D1 read replicas are deliberately not used for
+auth: those rows carry revocation, disabled accounts and role changes, and a replica can lag. MapLibre, globe.gl and the globe textures
+are now served from `/vendor/` on our own hosts (`scripts/vendor-map-libs.mjs`), so no app page loads code from unpkg.
+
+29 December 2026, `perf/eu-databases`: the owner asked for every live database to be moved and locked to the EU, and for whatever speeds up
+global performance. `scripts/move-to-eu.mjs` and `docs/move-to-eu.md` cover the eight databases behind deployed Workers. The parked ones
+(dataops, govops, aiops, threatops, audit) and the separate tradegod and private-app products are not part of it. basyrix.com pages are now
+kept in Cloudflare's cache per release (`marketing/worker/page-cache.ts`) instead of being rendered on every visit.
+
+29 December 2026, `ops/switch-to-eu-databases`: the live D1 databases are now `auth-eu`, `secops-portal-eu`, `secops-eu`, `council-eu`,
+`automations-eu`, `operate-eu`, `code-api-code-db-eu` and `spyshield-eu`, all in the EU jurisdiction and served from Frankfurt when created.
+Mail attachments use the EU bucket `mail-attachments-eu`. The API Workers are pinned to `aws:eu-central-1`, because Smart Placement does not
+move a Worker without steady traffic. The databases without `-eu` are frozen copies from before the switch: never point a Worker at them.
+
+29 December 2026, `ci/eu-only-guard`: `scripts/ci/eu-only.mjs` blocks any pull request or release that would put customer data outside the EU
+databases and bucket. See `docs/ci-and-deployments.md`.

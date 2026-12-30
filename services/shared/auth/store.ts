@@ -616,6 +616,13 @@ export async function getUserById(db: D1Database, id: string): Promise<User | nu
   return row ? parseUser(row) : null;
 }
 
+/** The user a session row belongs to. Lets the middleware read both rows in one round trip. */
+export async function getUserBySessionId(db: D1Database, sessionId: string): Promise<User | null> {
+  await ensureSchema(db);
+  const row = await db.prepare("SELECT * FROM users WHERE id = (SELECT user_id FROM sessions WHERE id = ?)").bind(sessionId).first<UserRow>();
+  return row ? parseUser(row) : null;
+}
+
 export async function updateUserAccess(
   db: D1Database,
   id: string,

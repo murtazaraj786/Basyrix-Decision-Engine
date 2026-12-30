@@ -35,7 +35,7 @@ import { accountAuth, country, isAdmin, MAX_BODY_BYTES, SCANS_PER_HOUR, scopeFor
 import {
   allow,
   createEnrollment,
-  deleteScan,
+  deleteOwnedScans,
   deleteSubjectData,
   enrollmentByCode,
   getScan,
@@ -188,6 +188,7 @@ app.get("/spyshield/scans", async (c) => {
       // Family names are part of what Pro pays for; free history shows Pegasus only.
       families: plan === "free" ? s.families.filter((f) => f === "Pegasus") : s.families,
       retro_at: s.retro_at,
+      deletable: auth.kind === "session" && s.tenant_id === auth.tenant_id && s.subject === auth.subject && s.enrollment_id === null,
     }))
   );
 });
@@ -198,9 +199,59 @@ app.get("/spyshield/scans/:id", async (c) => {
   return scan ? c.json(view(scan, plan)) : c.json({ detail: "scan not found" }, 404);
 });
 
+// Strict personal cookie session and same-origin browser mutation; never trust the read scope.
+const validScanId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+const historyOrigin = "https://spyshield.basyrix.com";
+function scanDeletionDenied(c: { get(k: "auth"): { kind: string }; req: { header(n: string): string | undefined } }) {
+  const h = (n: string) => c.req.header(n);
+  if (c.get("auth").kind !== "session" || !h("cookie") || h("authorization") !== undefined || h("x-api-key") !== undefined || h("x-spyshield-enrollment") !== undefined) return 401;
+  if (h("origin") !== historyOrigin || (h("sec-fetch-site") !== undefined && h("sec-fetch-site") !== "same-origin")) return 403;
+  return 0;
+}
+// Cap actual streamed bytes before UTF-8 decoding or parsing, regardless of Content-Length.
+async function boundedDeletionBody(request: Request): Promise<{ tooLarge: boolean; body: any }> {
+  if (!request.body) return { tooLarge: false, body: null };
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+  let size = 0, text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 32000) { void reader.cancel().catch(() => {}); return { tooLarge: true, body: null }; }
+      text += decoder.decode(value, { stream: true });
+    }
+    return { tooLarge: false, body: JSON.parse(text + decoder.decode()) };
+  } catch {
+    void reader.cancel().catch(() => {});
+    return { tooLarge: false, body: null };
+  } finally { reader.releaseLock(); }
+}
+app.post("/spyshield/scans/delete", async (c) => {
+  const denied = scanDeletionDenied(c);
+  if (denied) return c.json({ detail: "personal Shield session and same-origin request required" }, denied as 401 | 403);
+  const auth = c.get("auth");
+  if (Number(c.req.header("content-length") ?? 0) > 32000) return c.json({ detail: "too many scans" }, 413);
+  const { tooLarge, body } = await boundedDeletionBody(c.req.raw);
+  if (tooLarge) return c.json({ detail: "too many scans" }, 413);
+  if (!body || typeof body !== "object" || Array.isArray(body)) return c.json({ detail: "invalid selection" }, 400);
+  const all = body.confirm === true && body.all === true && Object.keys(body).length === 2;
+  const ids = body.confirm === true && Object.keys(body).length === 2 && Array.isArray(body.ids) &&
+    body.ids.length >= 1 && body.ids.length <= 200 && body.ids.every(validScanId) && new Set(body.ids).size === body.ids.length ? body.ids as string[] : null;
+  if (!all && !ids) return c.json({ detail: "invalid selection" }, 400);
+  const deleted = await deleteOwnedScans(c.env.SPYSHIELD_DB, auth.tenant_id, auth.subject, all ? null : ids);
+  if (ids && !all && deleted !== ids.length) return c.json({ detail: "selection unavailable; refresh history" }, 404);
+  return c.json({ deleted });
+});
 app.delete("/spyshield/scans/:id", async (c) => {
-  const deleted = await deleteScan(c.env.SPYSHIELD_DB, c.req.param("id"), scopeFor(c.get("auth"), c.get("plan")));
-  return deleted ? c.json({ deleted: true }) : c.json({ detail: "scan not found" }, 404);
+  const denied = scanDeletionDenied(c);
+  if (denied) return c.json({ detail: "personal Shield session and same-origin request required" }, denied as 401 | 403);
+  const id = c.req.param("id");
+  const auth = c.get("auth");
+  if (!validScanId(id)) return c.json({ detail: "scan not found" }, 404);
+  const deleted = await deleteOwnedScans(c.env.SPYSHIELD_DB, auth.tenant_id, auth.subject, [id]);
+  return deleted === 1 ? c.json({ deleted: true }) : c.json({ detail: "scan not found" }, 404);
 });
 
 // Deletes all of the caller's Basyrix Shield data. The web and Android apps call this, then auth-api's

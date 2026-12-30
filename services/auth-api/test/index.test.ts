@@ -2368,3 +2368,48 @@ describe("Setup credential vault", () => {
     expect(db.setupCredentials.map(({ provider }) => provider)).toEqual(["torq"]);
   });
 });
+
+describe("GET /admin-links", () => {
+  const links = JSON.stringify([
+    { label: "Runbook", url: "https://ops.basyrix.com/runbook" },
+    { label: "Elsewhere", url: "https://example.com/" },
+    { label: "Lookalike", url: "https://notbasyrix.com/" },
+    { label: "Plain http", url: "http://ops.basyrix.com/" },
+    { label: "", url: "https://ops.basyrix.com/" },
+  ]);
+  const get = (db: FakeD1, cookie: string, value?: string) =>
+    app.request("/auth/admin-links", { headers: cookie ? { cookie } : {} }, { ...TEST_ENV(db), ADMIN_LINKS: value } as Env);
+
+  it("gives platform admins only the https basyrix.com links", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    const res = await get(db, cookie, links);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ links: [{ label: "Runbook", url: "https://ops.basyrix.com/runbook" }] });
+  });
+
+  it("returns no links when the secret is unset or broken", async () => {
+    const db = new FakeD1();
+    const { cookie } = await signup(db, "admin@example.com");
+    for (const value of [undefined, "not json", '{"label":"x"}', '[{"label":"x","url":"nope"}]', "[null]"]) {
+      expect(await (await get(db, cookie, value)).json()).toEqual({ links: [] });
+    }
+  });
+
+  it("refuses everyone else without revealing a link", async () => {
+    const db = new FakeD1();
+    expect((await get(db, "", links)).ok).toBe(false);
+    await signup(db, "admin@example.com");
+    for (const role of ["tenant_admin", "enterprise_customer", "shield_atlas"]) {
+      const email = `${role}@example.com`;
+      await signup(db, email);
+      const row = db.users.find((u) => u.email === email)!;
+      row.status = "active";
+      row.roles = JSON.stringify([role]);
+      const { cookie } = await login(db, email);
+      const res = await get(db, cookie, links);
+      expect(res.status, role).toBe(403);
+      expect(await res.text()).not.toContain("ops.basyrix.com");
+    }
+  });
+});

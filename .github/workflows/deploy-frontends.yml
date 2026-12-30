@@ -62,6 +62,7 @@ jobs:
             mail) files='["https://mail.basyrix.com/","https://mail.basyrix.com/mail.html"]' ;;
             godseye) files='["https://godseye.basyrix.com/","https://spyshield.basyrix.com/godseye"]' ;;
             operate) files='["https://operate.basyrix.com/","https://operate.basyrix.com/operate.html"]' ;;
+            code) files='["https://code.basyrix.com/","https://code.basyrix.com/code.html"]' ;;
             labs) files='["https://labs.basyrix.com/","https://labs.basyrix.com/labs","https://labs.basyrix.com/labs.html"]' ;;
           esac
           curl --fail-with-body --silent --show-error \

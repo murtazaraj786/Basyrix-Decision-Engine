@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { Miniflare } from "miniflare";
 import { loadWorkerArtifact } from "../scripts/worker-artifact.mjs";
 
 function screenshotIn(html, src, label) {
@@ -36,7 +39,9 @@ test("the production Worker serves the Shield, platform, product and builder pag
   const pages = [
     ["/", "Check your phone", "#link-check", "Start a free check", "https://spyshield.basyrix.com/protection#agents", "href=\"/enterprise#build-checks\""],
     ["/enterprise", "Follow the evidence.", "secops-monitor.jpg", "id=\"mobile-security\"", "https://spyshield.basyrix.com/protection#agents", "id=\"build-checks\"", "check them for known vulnerabilities", "UTC timestamp adapter"],
-    ["/shield", "See the device.", "registry_run_key_set", "https://spyshield.basyrix.com/protection#agents", "unsigned previews"],
+    ["/workspace", "Open a workspace.", "Cloud Labs", "private Android checks", "adult Family circles"],
+    ["/shield", "See the device.", "registry_run_key_set", "https://spyshield.basyrix.com/protection#agents", "unsigned previews", 'href="/shield/wearables"', "Mauritius street detail", "delete all personal scan history"],
+    ["/shield/wearables", "Planned plans and prices", "£38", "£340", "Bangle.js 2", "Bluetooth Low Energy", "Not available to order", "Signed Android v1.0.7 available", "No live location sharing between people yet", "not full street maps", "no preorders"],
     ["/secops", "Search across logs.", "Workers AI"],
     ["/atlas", "Read the report.", "T1547"],
     ["/marketplace", "Your security stack.", "Open workspace"],
@@ -57,8 +62,15 @@ test("the production Worker serves the Shield, platform, product and builder pag
         const platform = sectionBody(html, "platform-preview");
         linkIn(platform, "/enterprise", "Basyrix platform gateway");
         linkIn(platform, "/enterprise#cloud-labs", "Basyrix platform gateway");
+        const products = sectionBody(html, "coming-soon");
+        assert.ok(products.includes("Location-free check-ins and SOS"));
+        assert.ok(products.includes("Physical watch pairing is not available"));
+        assert.doesNotMatch(html, /Shield Tag|fleet detections map|detection and response on every family device/i);
       }
       if (path === "/enterprise") {
+        linkIn(html, "/workspace", "Enterprise navigation");
+        assert.ok(sectionBody(html, "mobile-security").includes("fictional data"));
+        assert.ok(sectionBody(html, "enterprise-edr").includes("not enabled in production"));
         const sections = [
           ["cloud-labs", "/product/labs-assessment.webp"],
           ["secops-bashir", "/product/secops-monitor.jpg"],
@@ -80,9 +92,49 @@ test("the production Worker serves the Shield, platform, product and builder pag
         linkIn(labs, "https://labs.basyrix.com/", "Cloud Labs");
         sectionBody(html, "ecosystem");
       }
+      if (path === "/shield/wearables") {
+        for (const id of ["today", "maps", "hardware", "plans"]) sectionBody(html, id);
+        for (const href of ["https://spyshield.basyrix.com/downloads/spyshield.apk", "https://spyshield.basyrix.com/downloads/spyshield.apk.sha256", "https://spyshield.basyrix.com/my-location", "https://spyshield.basyrix.com/spyshield-privacy", "https://www.espruino.com/Bangle.js2", "/location-demo/"]) linkIn(html, href, "Shield wearables");
+        assert.match(html, /Concept illustration[^<]*Not a product screenshot/);
+        assert.doesNotMatch(html, /<button[^>]*>\s*(?:Buy|Preorder|Order now)/i);
+      }
+      if (path === "/workspace") {
+        for (const href of ["https://labs.basyrix.com/", "https://secops.basyrix.com", "https://auto.basyrix.com", "https://atlas.basyrix.com", "https://deceng.basyrix.com", "https://council.basyrix.com", "/shield", "/enterprise#build-checks"]) linkIn(html, href, "Workspace directory");
+        sectionBody(html, "workspace-directory");
+      }
       assert.doesNotMatch(html, /(?:godseye\.basyrix\.com|\/product\/godseye\.|\/fleet-map\?demo)/i);
       assert.doesNotMatch(html, /<meta[^>]+name=["']codex-preview["']/i);
     }
+  } finally {
+    await worker.dispose();
+  }
+});
+
+test("the production static asset directory serves the synthetic map and its modules", async () => {
+  const dist = resolve(import.meta.dirname, "../dist");
+  const config = JSON.parse(await readFile(resolve(dist, "server/wrangler.json"), "utf8"));
+  assert.equal(resolve(dist, "server", config.assets.directory), resolve(dist, "client"));
+  const worker = new Miniflare({
+    modules: true,
+    script: 'export default { fetch() { return new Response("unexpected dynamic fallback", { status: 404 }); } }',
+    compatibilityDate: "2026-07-30",
+    assets: { directory: resolve(dist, "client"), binding: "ASSETS", assetConfig: { html_handling: "auto-trailing-slash" } },
+  });
+  try {
+    const page = await worker.dispatchFetch("http://localhost/location-demo/");
+    assert.equal(page.status, 200);
+    assert.match(page.headers.get("content-type"), /^text\/html/);
+    const html = await page.text();
+    for (const phrase of ["Demo data only", "Sample points, not live positions", "OpenStreetMap contributors", "connect-src https://tiles.openfreemap.org"]) {
+      assert.ok(html.includes(phrase), phrase);
+    }
+    for (const file of ["workspace.mjs", "workspace-model.mjs", "workspace.css"]) {
+      const asset = await worker.dispatchFetch("http://localhost/location-demo/" + file);
+      assert.equal(asset.status, 200, file);
+      const body = await asset.text();
+      assert.doesNotMatch(body, /navigator\.geolocation|\bfetch\s*\(|XMLHttpRequest|\/spyshield\/family/);
+    }
+    assert.match(await readFile(resolve(dist, "client/_headers"), "utf8"), /Permissions-Policy: geolocation=\(\)/);
   } finally {
     await worker.dispose();
   }

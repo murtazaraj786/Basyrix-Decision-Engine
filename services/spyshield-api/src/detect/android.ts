@@ -73,20 +73,30 @@ export function androidHeuristics(a: Artifacts, device: Device | undefined): Fin
     if (permScore >= 3) reasons.push("holds SMS/call-log/microphone/camera/location permissions");
     score += Math.min(permScore, 4);
     if (p.label && DISGUISE_LABEL.test(p.label)) (score += 1), reasons.push(`is named like a system component ("${p.label}")`);
-    if (SYSTEM_NAMESPACE.test(p.id)) (score += 2), reasons.push("uses a system package name but was not installed by the system");
+    if (SYSTEM_NAMESPACE.test(p.id)) (score += 2), reasons.push("uses a system-like package namespace without system app status");
 
     if (score >= 4) {
-      const high = score >= 7;
+      const activeControl = access.has(p.id) || admins.has(p.id);
+      const passiveSourceOnly = !activeControl && !listeners.has(p.id) && permScore < 3 && score < 7;
+      // Notification access, a plugin without a launcher and sensitive permissions describe
+      // capabilities, not observed exploitation. Do not trust app labels, installer names or
+      // reported signing digests as publisher authentication. Keep all evidence for review.
+      const high = activeControl && score >= 7;
+      const review = !activeControl;
       findings.push({
-        id: `android.spyware_profile.${p.id}`,
-        kind: "heuristic",
-        severity: high ? "high" : "medium",
-        confidence: high ? "medium" : "low",
-        title: high ? `Unknown app behaves like spyware: ${p.label ?? p.id}` : `Sideloaded app with surveillance capabilities: ${p.label ?? p.id}`,
-        detail: `This app was not installed from an app store and it ${reasons.join(", ")}. That combination is how both stalkerware and mercenary implants operate, even ones no researcher has catalogued yet.`,
+        id: passiveSourceOnly ? `android.hygiene.unverified_install.${p.id}` : review ? `android.hygiene.capability_review.${p.id}` : `android.spyware_profile.${p.id}`,
+        kind: review ? "hygiene" : "heuristic",
+        severity: high ? "high" : passiveSourceOnly ? "low" : "medium",
+        confidence: activeControl && high ? "medium" : "low",
+        title: passiveSourceOnly ? `Review app installation source: ${p.label ?? p.id}` : review ? `Review sensitive app access: ${p.label ?? p.id}` : `Review potentially intrusive app access: ${p.label ?? p.id}`,
+        detail: `Reported installation source: ${p.installer || "unknown"}. This source is not on the recognized store list; that is not proof of malware or of the publisher’s identity. The app ${reasons.join(", ")}. ${passiveSourceOnly ? "Legitimate companion plugins may have these characteristics. Review the source and publisher without assuming infection." : review ? "Companion apps may legitimately require notification access and sensitive permissions. These reported capabilities do not establish actual monitoring or infection; verify the app and whether you expect each permission." : "Accessibility or device administration can expose private information or give an app elevated control. Review promptly if unexpected; this heuristic alone does not establish infection."}`,
         category: "unknown",
         evidence: [{ type: "app_id", value: p.id }, ...reasons.map((r) => ({ type: "heuristic" as const, value: r }))],
-        remediation: remediationFor("unknown", "android"),
+        remediation: passiveSourceOnly ? ["Check the app’s identity and installation source in Android Settings; a companion app may legitimately install its own plugins. Do not uninstall on provenance alone."] : [
+          "Verify the app and its publisher through the official app store or device manufacturer. A familiar name or installer is not proof of authenticity.",
+          "Review the app’s permissions and special access in Android Settings. If you recognize the app and need its features, keep the expected access; otherwise revoke unexpected access when safe.",
+          ...(review ? [] : ["If unexpected accessibility or device administration is enabled, seek trusted security advice promptly. If abuse or coercion is possible, make a safety plan before changing access."]),
+        ],
       });
     }
   }

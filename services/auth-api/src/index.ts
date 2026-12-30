@@ -171,7 +171,7 @@ function genericPasswordResetResponse(c: Context<{ Bindings: Env }>, resetToken?
 // Signup now offers one role, so everything else a manager may hand out is listed here. `customer`
 // stays although signup no longer offers it, so managers can still edit the accounts that hold it;
 // `demo`, `atlas` and `soc` are no longer self-service but are still valid roles to grant.
-const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "demo", "atlas", "soc", "customer", "enterprise_customer", "mail", "spyshield", "spyshield_pro", "atlas_pro", "operate", "operate_approver", "tenant_admin", "admin"] as const;
+const ADMIN_ASSIGNABLE_ROLES = [...ASSIGNABLE_ROLES, "demo", "atlas", "soc", "customer", "enterprise_customer", "mail", "spyshield", "spyshield_pro", "atlas_pro", "operate", "operate_approver", "code", "code_approver", "tenant_admin", "admin"] as const;
 
 /** Granting these confers authority over other people's accounts, so each has a floor:
  * `admin` (platform-wide reach) may only be granted by an existing platform admin, and
@@ -1572,6 +1572,30 @@ app.on(["PUT", "DELETE"], "/setup-credentials/:provider", async (c) => {
     return c.json({ detail: "Encrypted credential storage is unavailable" }, 503);
   }
   return c.body(null, 204);
+});
+
+/** Only https links on basyrix.com hosts are passed on, so a bad value can't send an admin elsewhere. */
+function adminLinks(raw: string | undefined): { label: string; url: string }[] {
+  try {
+    const list: unknown = JSON.parse(raw || "[]");
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((item: { label?: unknown; url?: unknown } | null) => {
+      if (typeof item?.label !== "string" || !item.label.trim() || typeof item.url !== "string") return [];
+      const url = new URL(item.url);
+      return url.protocol === "https:" && url.hostname.endsWith(".basyrix.com") ? [{ label: item.label.trim(), url: url.href }] : [];
+    });
+  } catch {
+    console.error("ADMIN_LINKS is not valid"); // Never log the value.
+    return [];
+  }
+}
+
+/** Links shown on the settings page to platform admins only. */
+app.get("/admin-links", async (c) => {
+  const auth = await authenticate(c);
+  if (auth instanceof Response) return auth;
+  if (auth.kind !== "session" || !auth.roles.includes("admin")) return c.json({ detail: "admin access required" }, 403);
+  return c.json({ links: adminLinks(c.env.ADMIN_LINKS) });
 });
 
 app.get("/settings", async (c) => {

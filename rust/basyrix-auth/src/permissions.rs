@@ -11,7 +11,7 @@ use basyrix_http::{Object, Raw, Reply};
 
 use crate::middleware::{AuthContext, Kind};
 
-/// The eight product surfaces. Each backend service maps to exactly one.
+/// The nine product surfaces. Each backend service maps to exactly one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surface {
     Secops,
@@ -22,10 +22,11 @@ pub enum Surface {
     Mail,
     Spyshield,
     Operate,
+    Code,
 }
 
 impl Surface {
-    pub const ALL: [Surface; 8] = [
+    pub const ALL: [Surface; 9] = [
         Surface::Secops,
         Surface::Council,
         Surface::Automation,
@@ -34,6 +35,7 @@ impl Surface {
         Surface::Mail,
         Surface::Spyshield,
         Surface::Operate,
+        Surface::Code,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -46,6 +48,7 @@ impl Surface {
             Surface::Mail => "mail",
             Surface::Spyshield => "spyshield",
             Surface::Operate => "operate",
+            Surface::Code => "code",
         }
     }
 
@@ -57,6 +60,7 @@ impl Surface {
             Surface::Council => &[Action::Read, Action::Write, Action::Deliberate],
             Surface::Deceng | Surface::Atlas | Surface::Mail | Surface::Spyshield => &[Action::Read, Action::Write],
             Surface::Operate => &[Action::Read, Action::Write, Action::Approve, Action::Execute],
+            Surface::Code => &[Action::Read, Action::Write, Action::Approve],
         }
     }
 }
@@ -92,23 +96,28 @@ enum Access {
 }
 
 use Access::{Read as R, Write as W};
-use Surface::{Atlas, Automation, Council, Deceng, Mail, Operate, Secops, Spyshield};
+use Surface::{Atlas, Automation, Code, Council, Deceng, Mail, Operate, Secops, Spyshield};
 
 /// `MATRIX`. An absent surface means no access at all (403), not "read". The reasoning behind
 /// each role lives in permissions.ts and is not repeated here; what matters in this file is
 /// that the entries match.
 fn matrix(role: &str) -> &'static [(Surface, Access)] {
     match role {
-        "admin" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Mail, W), (Spyshield, W), (Operate, W)],
-        "tenant_admin" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Spyshield, W), (Operate, W)],
+        "admin" => {
+            &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Mail, W), (Spyshield, W), (Operate, W), (Code, W)]
+        }
+        "tenant_admin" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Spyshield, W), (Operate, W), (Code, W)],
         "mail" => &[(Mail, W)],
-        "customer" | "enterprise_customer" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Spyshield, W)],
+        "customer" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Spyshield, W)],
+        "enterprise_customer" => &[(Secops, W), (Council, W), (Automation, W), (Deceng, W), (Atlas, W), (Spyshield, W), (Code, W)],
         "shield_atlas" => &[(Atlas, W), (Spyshield, W)],
         "atlas_pro" => &[(Atlas, W)],
-        "demo" => &[(Secops, R), (Council, R), (Automation, R), (Deceng, R), (Atlas, R), (Spyshield, R)],
+        "demo" => &[(Secops, R), (Council, R), (Automation, R), (Deceng, R), (Atlas, R), (Spyshield, R), (Code, R)],
         "spyshield" | "spyshield_pro" => &[(Spyshield, W)],
         "operate" => &[(Operate, W)],
         "operate_approver" => &[(Operate, R)],
+        "code" => &[(Code, W)],
+        "code_approver" => &[(Code, R)],
         "atlas" => &[(Secops, R), (Automation, R), (Deceng, R), (Atlas, W)],
         "soc" => &[(Atlas, W)],
         "guest" => &[(Atlas, R)],
@@ -121,6 +130,7 @@ fn matrix(role: &str) -> &'static [(Surface, Access)] {
 fn extra_grants(role: &str) -> &'static [&'static str] {
     match role {
         "operate_approver" => &["operate:approve"],
+        "code_approver" => &["code:approve"],
         _ => &[],
     }
 }
@@ -333,7 +343,7 @@ mod tests {
         assert_eq!(expand_grants(&roles(&["automation:*"])), ["automation:execute", "automation:read", "automation:write"]);
         assert_eq!(expand_grants(&roles(&["council:write"])), ["council:deliberate", "council:read", "council:write"]);
         assert_eq!(expand_grants(&roles(&["atlas:execute", "nope:read", "atlas", ":read", "atlas:"])), Vec::<String>::new());
-        assert_eq!(expand_grants(&roles(&["*:*"])).len(), 21);
+        assert_eq!(expand_grants(&roles(&["*:*"])).len(), 24);
     }
 
     #[test]

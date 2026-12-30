@@ -2,8 +2,8 @@
  * Runs a store's schema migration once per schema version, not once per Worker isolate.
  *
  * Every store used to re-run its whole migration on every cold isolate: each CREATE TABLE IF NOT
- * EXISTS, each PRAGMA and each guarded ALTER as its own sequential D1 query. All the D1 databases
- * sit in ENAM, so from a London edge each of those is a transatlantic round trip, roughly 80 ms.
+ * EXISTS, each PRAGMA and each guarded ALTER as its own sequential D1 query. The D1 databases
+ * sat in ENAM then, so from a London edge each of those was a transatlantic round trip, roughly 80 ms.
  * The shared auth store alone was 21 of them (about 1.7 s), and it runs inside every API Worker's
  * auth middleware, so the first request each Worker served after going cold paid it before doing
  * any real work. SecOps paid it again for its own 22-statement store. Isolates go cold often at

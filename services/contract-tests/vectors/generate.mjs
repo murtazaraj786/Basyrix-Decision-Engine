@@ -46,7 +46,7 @@ try {
   const auth = await loadSharedAuth(repoRoot, workDir);
 
   // ------------------------------------------------------------------ deterministic: permissions
-  const ROLES = ["admin", "tenant_admin", "mail", "customer", "shield_atlas", "enterprise_customer", "demo", "spyshield", "spyshield_pro", "operate", "operate_approver", "atlas", "soc", "guest", "unknown-role"];
+  const ROLES = ["admin", "tenant_admin", "mail", "customer", "shield_atlas", "enterprise_customer", "demo", "spyshield", "spyshield_pro", "operate", "operate_approver", "code", "code_approver", "atlas", "soc", "guest", "unknown-role"];
   const ROLE_SETS = [...ROLES.map((r) => [r]), [], ["customer", "mail"], ["customer", "operate"], ["shield_atlas", "atlas", "operate_approver"], ["demo", "soc"], ["guest", "admin"], ["operate_approver", "operate"]];
   const ACTIONS = ["read", "write", "execute", "deliberate", "approve"];
   const permissions = {
@@ -61,7 +61,7 @@ try {
       business: auth.hasBusinessAccess(roles),
       manages_users: auth.canManageUsers(roles),
     })),
-    expand: [["*:*"], ["automation:*"], ["*:read"], ["secops:write"], ["council:deliberate", "council:read"], ["operate:approve"], ["atlas:execute"], ["nope:read", "atlas", ":read", "atlas:", "a:b:c", "automation:read:extra"], ["automation:execute", "automation:execute"], []]
+    expand: [["*:*"], ["automation:*"], ["*:read"], ["secops:write"], ["council:deliberate", "council:read"], ["operate:approve"], ["code:write"], ["code:execute"], ["atlas:execute"], ["nope:read", "atlas", ":read", "atlas:", "a:b:c", "automation:read:extra"], ["automation:execute", "automation:execute"], []]
       .map((requested) => ({ requested, grants: auth.expandGrants(requested) })),
     intersect: [
       [["automation:execute", "automation:read"], ["demo"]],

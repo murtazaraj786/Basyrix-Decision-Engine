@@ -1,0 +1,42 @@
+name: Set Code vault key
+
+# Generates the key that encrypts customers' GitHub App private keys and sets it on code-api, once.
+# It refuses to run when the secret is already there: replacing it would make every saved GitHub
+# connection unreadable. The value is generated inside the job, masked and never stored elsewhere.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: set-code-vault-key
+  cancel-in-progress: false
+
+jobs:
+  set-key:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Set CODE_VAULT_KEY if it is missing
+        working-directory: services/code-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --silent
+          names="$(npx wrangler secret list --format json | jq -r '.[].name')"
+          if grep -qx CODE_VAULT_KEY <<< "$names"; then
+            echo "CODE_VAULT_KEY is already set. Leaving it alone."
+            exit 0
+          fi
+          key="$(openssl rand -hex 32)"
+          echo "::add-mask::$key"
+          printf '%s' "$key" | npx wrangler secret put CODE_VAULT_KEY

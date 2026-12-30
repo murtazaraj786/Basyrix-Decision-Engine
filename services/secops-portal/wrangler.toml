@@ -17,16 +17,16 @@ preview_urls = false
 # sandbox integration when those parked modules are picked up) -- this Worker is the thing actually deployed.
 [[d1_databases]]
 binding = "SOC_MONITOR_DB"
-database_name = "secops-portal"
-database_id = "0f79e7d8-421c-4ee3-b6f0-8ac08930b22b"
+database_name = "secops-portal-eu"
+database_id = "5a7fbf63-9e5d-4a37-819c-c955696e4811"
 
 # Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
 # (signup/login/logout/key issuance); this binding lets this Worker verify session cookies
 # and API keys locally, including session revocation checks, without a network hop.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 # Refreshes the indicators table from URLhaus + ThreatFox every 6 hours (see src/feeds.ts) --
 # real threat intel, replacing the Cyble/MISP-only narrative that was never actually wired up.
@@ -77,7 +77,8 @@ service = "secops-api"
 # the database, the request crosses the Atlantic once and the queries are local. The frontend
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.

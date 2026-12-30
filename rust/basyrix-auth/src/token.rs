@@ -6,11 +6,12 @@
 
 use basyrix_http::text::js_length;
 use basyrix_http::{Db, Fault, Runtime};
+use futures_util::future::join;
 use serde_json::Value;
 
 use crate::encoding::{base64url_decode, text_decode};
 use crate::keys::{der, TokenKey, MLDSA87_SIGNATURE_LENGTH};
-use crate::store::get_session;
+use crate::store::{get_session, get_user_by_id, get_user_by_session_id, Session, User};
 
 #[allow(async_fn_in_trait)] // Workers are single-threaded: these futures are never sent anywhere.
 pub trait Crypto {
@@ -118,13 +119,53 @@ pub async fn verify_session_cookie<D: Db, C: Crypto, R: Runtime>(
     }
     // The strict profile never accepts a legacy JWT or a signed envelope presented directly.
     let Some(session_id) = handle_session_id(cookie) else { return Ok(None) };
-    let Some(session) = get_session(db, rt, session_id).await? else { return Ok(None) };
-    let Some(signed_token) = session.signed_token.filter(|_| !session.revoked) else { return Ok(None) };
-    let Some(claims) = verify_session(crypto, &signed_token, key, rt.now_ms()).await? else { return Ok(None) };
+    let session = get_session(db, rt, session_id).await?;
+    claims_for_handle(crypto, rt, cookie, session_id, session.as_ref(), key).await
+}
+
+/// The claims a handle proves, given the session row its id names.
+async fn claims_for_handle<C: Crypto, R: Runtime>(
+    crypto: &C,
+    rt: &R,
+    cookie: &str,
+    session_id: &str,
+    session: Option<&Session>,
+    key: &TokenKey,
+) -> Result<Option<SessionClaims>, Fault> {
+    let Some(signed_token) = session.filter(|s| !s.revoked).and_then(|s| s.signed_token.as_deref()) else { return Ok(None) };
+    let Some(claims) = verify_session(crypto, signed_token, key, rt.now_ms()).await? else { return Ok(None) };
     if claims.sid != session_id || claims.handle_hash.as_deref() != Some(crypto.sha256_hex(cookie).await?.as_str()) {
         return Ok(None);
     }
     Ok(Some(claims))
+}
+
+/// A verified cookie with the rows the middleware checks next.
+pub struct ResolvedSession {
+    pub claims: SessionClaims,
+    pub session: Option<Session>,
+    pub user: Option<User>,
+}
+
+/// `resolveSessionCookie(db, cookie, key)`: verification plus both rows in one round trip, always
+/// read from the primary database so revocation and role changes apply on the next request.
+pub async fn resolve_session_cookie<D: Db, C: Crypto, R: Runtime>(
+    db: &D,
+    crypto: &C,
+    rt: &R,
+    cookie: &str,
+    key: &TokenKey,
+) -> Result<Option<ResolvedSession>, Fault> {
+    if matches!(key, TokenKey::Hs256 { .. }) {
+        let Some(claims) = verify_session(crypto, cookie, key, rt.now_ms()).await? else { return Ok(None) };
+        let (session, user) = join(get_session(db, rt, &claims.sid), get_user_by_id(db, rt, &claims.sub)).await;
+        return Ok(Some(ResolvedSession { claims, session: session?, user: user? }));
+    }
+    let Some(session_id) = handle_session_id(cookie) else { return Ok(None) };
+    let (session, user) = join(get_session(db, rt, session_id), get_user_by_session_id(db, rt, session_id)).await;
+    let (session, user) = (session?, user?);
+    let claims = claims_for_handle(crypto, rt, cookie, session_id, session.as_ref(), key).await?;
+    Ok(claims.map(|claims| ResolvedSession { claims, session, user }))
 }
 
 #[cfg(test)]

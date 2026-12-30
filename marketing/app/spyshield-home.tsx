@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import "./shield-front-door.css";
+import { ShieldAddOns } from "./shield-addons";
 import SpyShieldSection from "./spyshield-section";
 import { Logo, MotionController } from "./site-chrome";
 import { Icon } from "./icons";
@@ -34,7 +35,7 @@ const AUDIENCE = [
   },
   {
     title: "Lawyers, executives and officials",
-    body: "If you hold information someone powerful wants, you're a target. Re-check whenever investigators expose a new campaign. Basyrix Shield does that automatically.",
+    body: "If you hold information someone powerful wants, you're a target. If you save a scan to your account, Shield can re-check it when researchers publish new indicators.",
     link: { href: "/enterprise#mobile-security", label: "Protecting a whole team? Basyrix Shield for Business" },
   },
   {
@@ -46,15 +47,16 @@ const AUDIENCE = [
 const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = [
   {
     q: "Is it really free?",
-    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds anti-malware, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
+    a: "Yes. The Pegasus check, security-update warnings and link checking are free for everyone. Pro adds known-malware indicator checks, extends the checks to every spyware family we track, adds suspicious-behaviour checks, and shows detailed evidence and removal steps.",
   },
   {
-    q: "What does Pro's anti-malware check?",
-    a: "Pro compares app, link and network indicators from a scan with the malware indicators available to Shield. The result includes matches an analyst or device owner can review.",
+    q: "Does Shield include full antivirus?",
+    a: "No. Android’s private checks match readable app files or a file you choose against an on-device indicator snapshot. Pro’s cloud-assisted checks are separate. The desktop antivirus prototype scans files on demand, not in the background.",
+    link: { href: "/shield#shield-av-preview", label: "Explore the Shield AV preview" },
   },
   {
     q: "What can Basyrix Shield see on my phone?",
-    a: "Only what's needed to check for spyware. On iPhone, the diagnostics file is read in your browser and only the technical traces spyware leaves are checked. On Android, the app lists your installed apps after you agree. We never read messages, photos, contacts, calls or location.",
+    a: "iPhone diagnostics are read in your browser. On Android, the optional cloud-assisted check uses technical details you agree to submit, not messages, photos or contacts. Private app and file checks run on your phone. The separate My location screen uses your GPS only when you start it and does not upload your position.",
   },
   {
     q: "What if it finds something?",
@@ -66,11 +68,11 @@ const FAQ: { q: string; a: string; link?: { href: string; label: string } }[] = 
   },
   {
     q: "Is the Android app on Google Play?",
-    a: "It's on its way. Until then you can download the signed app directly from Basyrix Shield; its SHA-256 fingerprint is published so you can verify it.",
+    a: "Use the signed download directly from Basyrix Shield. Open the Android download instructions to verify the current APK and signing-certificate SHA-256 fingerprints.",
   },
   {
     q: "Can my company use Basyrix Shield?",
-    a: "Yes. Basyrix Shield for Business enrols company phones with one code, sends detections into your security tools through Basyrix SecOps or signed webhooks, and shows your whole fleet on the fleet detections map.",
+    a: "Yes. Shield for Business can enrol authorised company phones and forward their submitted detections to Basyrix SecOps or a signed webhook. Enrolment does not enable location tracking, managed containment or full endpoint protection.",
     link: { href: "/enterprise#mobile-security", label: "Basyrix Shield for Business" },
   },
   {
@@ -143,33 +145,35 @@ const PRODUCTS = [
     status: "Available now",
     live: true,
     tag: "Free and Pro",
-    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware. Pro adds anti-malware.",
+    body: "Checks iPhone and Android for known indicators and suspicious behaviour linked to Pegasus, Predator and stalkerware. Pro adds known-malware indicator checks.",
     points: ["Free Pegasus check and link checking", "Pro: known-malware checks for apps, links and network contacts", "Re-checks when new indicators are published"],
   },
   {
     name: "Basyrix Shield Family",
-    status: "Coming soon",
-    live: false,
-    tag: "Family plan",
-    body: "Protection for every device at home: parental controls, plus detection and response that watches the family's phones, tablets and computers and acts when something's wrong.",
-    points: ["Parental controls: screen time, app approval and content filters", "Detection and response on every family device", "One dashboard for the whole household"],
+    status: "Available on Android",
+    live: true,
+    tag: "Family safety",
+    body: "Consenting adults can make a private circle, check in or send an SOS to the circle. Joining does not switch on location sharing.",
+    points: ["Each adult accepts their own invitation", "Location-free check-ins and SOS", "Review who has access, pause sharing or leave"],
+    action: { href: "/shield/wearables", label: "Explore Family safety" },
   },
   {
-    name: "Basyrix Shield Tag",
-    status: "Coming soon",
+    name: "Bangle.js 2 watch",
+    status: "Proposed",
     live: false,
-    tag: "Family device",
-    body: "A coin-sized LTE GPS tracker for children and adults with autism or special needs who are prone to wandering. No phone needed.",
-    points: ["Fits a coin pocket, or sews into clothing", "Live location with safe-place alerts", "Long battery life, and location shared only with the family"],
+    tag: "Wearables concept",
+    body: "A proposed watch option for Shield Family. Android can review wearable-related permissions, but that is not watch pairing or a safety tracking service.",
+    points: ["Wearable permission review is available on Android", "Physical watch pairing is not available", "No child tracking, remote GPS or emergency dispatch"],
+    action: { href: "/shield/wearables", label: "See the wearable proposal" },
   },
 ];
 
-function ComingSoon() {
+function ShieldOptions() {
   return (
     <section className="sh-products" id="coming-soon" aria-labelledby="products-heading">
       <div className="sh-head" data-reveal>
         <p className="section-kicker"><span><Icon name="mark" tone="brand" /></span> The Basyrix Shield family</p>
-        <h2 id="products-heading">From one phone to the whole family.</h2>
+        <h2 id="products-heading">Check your phone. Stay in touch.</h2>
       </div>
       <div className="sh-product-grid">
         {PRODUCTS.map((p) => (
@@ -179,11 +183,7 @@ function ComingSoon() {
             <h3>{p.name}</h3>
             <p>{p.body}</p>
             <ul>{p.points.map((pt) => <li key={pt}><Icon name="check" className="sh-check" />{pt}</li>)}</ul>
-            {p.live ? (
-              <a className="button button-primary" href={SPYSHIELD}>Check my phone free <span><Icon name="arrow-right" /></span></a>
-            ) : (
-              <a className="button button-secondary" href={`mailto:spyshield@basyrix.com?subject=${encodeURIComponent(`Tell me when ${p.name} launches`)}`}>Tell me when it launches <span><Icon name="arrow-right" /></span></a>
-            )}
+            <Link className={p.live ? "button button-primary" : "button button-secondary"} href={p.action?.href ?? SPYSHIELD}>{p.action?.label ?? "Check my phone free"} <span><Icon name="arrow-right" /></span></Link>
           </article>
         ))}
       </div>
@@ -312,8 +312,9 @@ export default function SpyShieldHome() {
 
       <SpyShieldSection hero afterMarquee={<><HowItWorks /><ScannerPreview /></>} afterFeatures={<Audience />} />
 
+      <ShieldAddOns />
       <PlatformPreview />
-      <ComingSoon />
+      <ShieldOptions />
       <Faq />
 
       <footer className="site-footer">
@@ -322,10 +323,10 @@ export default function SpyShieldHome() {
           <p>Basyrix Shield checks your phone for known indicators and suspicious behaviour linked to spyware. Made by Basyrix.</p>
         </div>
         <div className="footer-links">
-          <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#pricing">Pricing</a></span>
+          <span><b>Basyrix Shield</b><a href={SPYSHIELD}>Check my phone</a><a href={`${SPYSHIELD}/downloads/spyshield.apk`}>Android app</a><a href="#link-check">Check a link</a><a href="#shield-av-preview">Shield AV preview</a><a href="#pricing">Pricing</a></span>
           <span><b>Help</b><a href="#faq">Questions</a><a href="https://www.accessnow.org/help/">Access Now helpline</a><a href={`${SPYSHIELD}/spyshield-delete-account`}>Delete my account</a></span>
           <span><b>Trust</b><a href={`${SPYSHIELD}/spyshield-privacy`}>Privacy policy</a><a href="#how">How we check</a><Link href="/enterprise#build-checks">How we build</Link><a href="mailto:spyshield@basyrix.com">Contact</a></span>
-          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/enterprise#cloud-labs">Cloud Labs</Link><Link href="/community">Community</Link></span>
+          <span><b>Business</b><Link href="/enterprise#mobile-security">Basyrix Shield for Business</Link><Link href="/enterprise">Enterprise security platform</Link><Link href="/enterprise#enterprise-edr">Enterprise EDR preview</Link><Link href="/secops">SecOps</Link><Link href="/atlas">Response Atlas</Link><Link href="/marketplace">Marketplace</Link><Link href="/enterprise#cloud-labs">Cloud Labs</Link><Link href="/community">Community</Link></span>
         </div>
         <div className="footer-bottom">
           <span>© 2026 Basyrix.</span>

@@ -191,9 +191,9 @@
   },
   {
     "id": "shield-endpoint-preview",
-    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives",
+    "algorithm": "256-bit OS/Web Crypto device tokens with SHA-256 lookup; Windows DPAPI CurrentUser; platform TLS through reqwest; no custom primitives; SHA-256 checks release executable consistency only; UUIDs name fresh local directories",
     "owner": "Shield",
-    "control": "Application / browser profile / Windows account / provider",
+    "control": "Application / browser profile / Windows account / provider; optional local user-confirmed staging of embedded unsigned browser source",
     "hndl": "Bearer credential and endpoint metadata exposure; TLS is not asserted post-quantum",
     "status": "Preview only; owner/tenant tests and trusted-context storage checks pass; live deployment and Windows response checks outstanding",
     "next": "Validate managed distribution, signed updates, OS keystore behavior, machine-route TLS and coordinated verifier/ingest-key rotation before activation",
@@ -201,7 +201,9 @@
       "rust/spyshield-api/src/endpoint.rs",
       "agents/shield-desktop/src/main.rs",
       "extensions/shield-browser/background.js",
-      "docs/shield-endpoint-preview.md"
+      "docs/shield-endpoint-preview.md",
+      "agents/shield-desktop/src/browser_setup.rs",
+      "agents/shield-desktop/src/browser_staging_directory.ps1"
     ]
   },
   {
@@ -278,6 +280,20 @@
       "rust/secops-data/src/hub/platform.rs",
       "rust/secops-data/src/hub/azure.rs",
       "app/basyrix-hub.mjs"
+    ]
+  },
+  {
+    "id": "code-github-app",
+    "algorithm": "RS256 GitHub App assertions (required by GitHub); AES-256-GCM key envelopes; SHA-256 connection state digests",
+    "owner": "services/code-api and each customer's GitHub administrator",
+    "control": "One private App per tenant, tenant and app bound envelopes, one-repository tokens held in memory only, no redirect following",
+    "hndl": "GitHub App RSA and TLS remain classical dependencies; private keys at rest use a 256-bit symmetric key",
+    "status": "Source reviewed and tested against a stub; live GitHub App registration unverified",
+    "next": "Provision and escrow CODE_VAULT_KEY, then validate a live connection and disconnect",
+    "sources": [
+      "services/code-api/src/github.ts",
+      "services/code-api/src/vault.ts",
+      "services/code-api/src/store.ts"
     ]
   }
 ]

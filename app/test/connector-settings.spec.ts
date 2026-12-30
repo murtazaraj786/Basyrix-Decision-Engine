@@ -3,7 +3,7 @@ import worker from "../../frontends/secops/src/index.js";
 
 test("connection settings disable and delete through the workspace API", async ({ page }) => {
   const identity = { kind: "session", subject: "operator", roles: ["admin"], tenant_id: "workspace" };
-  const settings = await worker.fetch(new Request("https://secops.basyrix.com/settings"), {
+  const settings = await worker.fetch(new Request("https://secops.basyrix.com/settings", { headers: { cookie: "session=test" } }), {
     AUTH_API: { fetch: async () => Response.json(identity) },
   });
   expect(settings.status).toBe(200);
@@ -45,7 +45,7 @@ test("connection settings disable and delete through the workspace API", async (
 
 test("app setup saves credentials to the vault without retaining browser keys", async ({ page }) => {
   const identity = { kind: "session", subject: "operator", roles: ["admin"], tenant_id: "workspace" };
-  const setup = await worker.fetch(new Request("https://secops.basyrix.com/connections/setup"), {
+  const setup = await worker.fetch(new Request("https://secops.basyrix.com/connections/setup", { headers: { cookie: "session=test" } }), {
     AUTH_API: { fetch: async () => Response.json(identity) },
   });
   expect(setup.status).toBe(200);

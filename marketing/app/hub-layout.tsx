@@ -23,7 +23,7 @@ export function HubLayout({ children }: { children: ReactNode }) {
           <summary>Products</summary>
           <nav aria-label="Products menu"><ProductLinks /></nav>
         </details>
-        <a className="hub-workspace" href="https://secops.basyrix.com/marketplace">Open workspace</a>
+        <Link className="hub-workspace" href="/workspace">Open workspace</Link>
       </header>
       <main className="hub-main" id="main-content">{children}</main>
       <footer className="hub-footer">

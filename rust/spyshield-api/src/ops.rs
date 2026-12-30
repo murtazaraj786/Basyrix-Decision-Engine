@@ -132,6 +132,7 @@ pub async fn retrohunt<H: Host>(h: &H, batch: i64) -> Result<Val, Fault> {
 
 /// The daily cron.
 pub async fn scheduled<H: Host>(h: &H) -> Result<(), Fault> {
+    crate::family::expire_family_data(h).await?;
     refresh_feeds(h, None).await?;
     refresh_malware_feeds(h).await?;
     retrohunt(h, 200).await?;

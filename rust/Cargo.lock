@@ -897,6 +897,7 @@ version = "0.1.0"
 dependencies = [
  "basyrix-auth",
  "basyrix-http",
+ "futures-util",
  "hmac",
  "js-sys",
  "pollster",

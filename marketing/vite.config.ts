@@ -17,6 +17,8 @@ const localBindingConfig = {
   // /product/* (the marketing clips) goes to the Worker before the asset layer
   // so it can answer Range requests with 206; Safari needs that to play video.
   assets: { binding: "ASSETS", run_worker_first: ["/product/*"] },
+  // The page cache is keyed by release (worker/page-cache.ts).
+  version_metadata: { binding: "CF_VERSION" },
   d1_databases: d1
     ? [
         {

@@ -1,0 +1,41 @@
+name: Move databases to the EU
+
+# Manual only. Copies the live D1 databases into the EU jurisdiction, for the switch described in
+# docs/move-to-eu.md. These logs are public: the script never prints rows, counts or errors that
+# could hold them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        required: true
+        default: status
+        options: [status, prepare, copy, catch-up, rollback]
+
+permissions:
+  contents: read
+
+# Shares the deployment queue, so a copy can never overlap a release.
+concurrency:
+  group: deploy-platform
+  cancel-in-progress: false
+
+jobs:
+  move:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - name: Run the phase
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+          PHASE: ${{ inputs.phase }}
+        run: node scripts/move-to-eu.mjs "$PHASE"

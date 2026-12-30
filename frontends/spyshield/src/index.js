@@ -1,5 +1,46 @@
 import { createFrontendWorker } from "../../shared/frontend.js";
 
+const SHIELD_ORIGIN = "https://spyshield.basyrix.com";
+const OWN_LOCATION = "/my-location";
+const OWN_LOCATION_ASSET = "/spyshield-web/own-location";
+const NO_GEO = "geolocation=()";
+const LOCATION_CSP = [
+  "default-src 'none'",
+  "script-src " + SHIELD_ORIGIN + "/spyshield-web/own-location.js " + SHIELD_ORIGIN + "/spyshield-web/location-roads.generated.js",
+  "style-src " + SHIELD_ORIGIN + "/spyshield-web/own-location.css",
+  "img-src data:",
+  "connect-src 'none'", "worker-src 'none'", "frame-ancestors 'none'", "base-uri 'none'", "form-action 'none'",
+].join("; ");
+
+function locationPolicy(response, value) {
+  const copy = new Response(response.body, response);
+  const existing = copy.headers.get("permissions-policy")?.split(",").map((entry) => entry.trim())
+    .filter((entry) => entry && !/^geolocation\s*=/i.test(entry)) || [];
+  copy.headers.set("permissions-policy", [...existing, value].join(", "));
+  return copy;
+}
+
+async function serveOwnLocation(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(null, { status: 405, headers: { allow: "GET, HEAD", "permissions-policy": NO_GEO } });
+  }
+  // Direct asset lookup: the general page decorator would add shared UI/scripts.
+  // Use only the exact canonical path and do not forward cookies, queries or user headers.
+  const asset = await env.ASSETS?.fetch(new Request(SHIELD_ORIGIN + OWN_LOCATION_ASSET, { method: request.method }));
+  if (!asset?.ok || !/^text\/html\b/i.test(asset.headers.get("content-type") || "")) {
+    return new Response("Location view unavailable", { status: 503, headers: { "permissions-policy": NO_GEO } });
+  }
+  return new Response(request.method === "HEAD" ? null : asset.body, { headers: {
+    "content-type": "text/html; charset=utf-8",
+    "content-security-policy": LOCATION_CSP,
+    "permissions-policy": "geolocation=(self), camera=(), microphone=()",
+    "cache-control": "no-store",
+    "referrer-policy": "no-referrer",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+  } });
+}
+
 // spyshield.basyrix.com -- the public mobile-spyware scanner. Deliberately no requiredSurface:
 // anyone can land on it, read how it works and check a link; scanning needs a (free) account,
 // which spyshield-api enforces per route. Business features (fleet, God's Eye) are gated by plan
@@ -112,11 +153,25 @@ export async function serveAgentDownload(request, env) {
 
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.origin === SHIELD_ORIGIN && url.pathname === OWN_LOCATION && !url.search) {
+      return serveOwnLocation(request, env);
+    }
+    if (url.origin === SHIELD_ORIGIN &&
+        [OWN_LOCATION, "/walk", "/walk.html"].includes(url.pathname) &&
+        (request.method === "GET" || request.method === "HEAD")) {
+      return locationPolicy(Response.redirect(SHIELD_ORIGIN + OWN_LOCATION, 302), NO_GEO);
+    }
     // Once the preview binding is activated, account erasure must cover the new device tables too.
-    if (new URL(request.url).pathname === "/spyshield/account/delete" && env.SPYSHIELD_ENDPOINT_API) {
+    if (url.pathname === "/spyshield/account/delete" && env.SPYSHIELD_ENDPOINT_API) {
       return env.SPYSHIELD_ENDPOINT_API.fetch(request);
     }
-    return (await serveAgentDownload(request, env)) ?? (await serveDownload(request, env)) ?? site.fetch(request, env, ctx);
+    const download = (await serveAgentDownload(request, env)) ?? (await serveDownload(request, env));
+    if (download) return download;
+    const response = await site.fetch(request, env, ctx);
+    // Keep the dedicated self-location service as the only Shield document allowed geolocation.
+    return (response.headers.get("content-type") || "").includes("text/html")
+      ? locationPolicy(response, NO_GEO) : response;
   },
 };
 

@@ -3,6 +3,7 @@
  * indicators, and the aggregate God's Eye view.
  */
 import { detect } from "./detect";
+import { expireFamilyData } from "./family";
 import type { Env } from "./env";
 import { discoverFeeds, FEEDS, MVT_INDEX_URL, type FeedDefinition } from "./feed-catalog";
 import { loadIndex, saveFeed } from "./iocs";
@@ -126,6 +127,7 @@ export async function retrohunt(env: Env, batch = 200, fetcher: typeof fetch = f
 }
 
 export async function scheduled(env: Env): Promise<void> {
+  await expireFamilyData(env.SPYSHIELD_DB);
   await refreshFeeds(env);
   await refreshMalwareFeeds(env);
   await retrohunt(env);

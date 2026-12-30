@@ -17,9 +17,10 @@ import {
   WorkspaceError,
 } from "./workspace";
 import { POLICIES, DEFAULT_MEMBERS, DEFAULT_CHAIRMAN } from "./data";
-import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL } from "./models";
+import { WORKERS_AI_TEXT_MODELS, CHAT_FALLBACK_MODEL, RETIRED_WORKERS_AI_MODELS, UNLISTED_WORKERS_AI_MODELS, retiredWorkersAiModelIds } from "./models";
+import { callLive, providerConfigured, resolveMode, ReasonerError, type CouncilMember, type Provider } from "./reasoners";
 import type { Env } from "./env";
-import { authenticate, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
+import { authenticate, requireRole, requireSurfaceAccess, tenantFilter, canAccess, type Action } from "../../shared/auth";
 import type { AuthContext } from "../../shared/auth";
 
 type AppEnv = { Bindings: Env; Variables: { auth: AuthContext } };
@@ -67,6 +68,13 @@ async function reasonerEnv(c: Context<AppEnv>, overrides: unknown): Promise<Env>
   }
 }
 
+/** Preflight the whole selected panel so no paid or unrelated inference starts when there is
+ * a known retired seat. The operator must choose a replacement themselves. */
+function retiredSelectionDetail(members: readonly unknown[]): string | null {
+  const retired = retiredWorkersAiModelIds(members);
+  return retired.length ? "Retired Workers AI model(s): " + retired.join(", ") + ". Select replacement models or reset the panel in Connection setup > Council and Chat; no models were called." : null;
+}
+
 app.get("/health", (c) => c.json({ service: "council-api", status: "ok" }));
 
 app.use("*", async (c, next) => {
@@ -80,7 +88,7 @@ app.use("*", async (c, next) => {
   // own action rather than generic "write". A role holding council write still gets it (write
   // expands to every action on the surface); this only lets a *scoped API key* be issued that can
   // read Council without being able to run up a bill.
-  const need: Action = c.req.path === "/council/deliberate" ? "deliberate" : c.req.method === "GET" ? "read" : "write";
+  const need: Action = c.req.path === "/council/deliberate" || c.req.path === "/council/complete" ? "deliberate" : c.req.method === "GET" ? "read" : "write";
   const accessError = requireSurfaceAccess(c, auth, "council", need);
   if (accessError) return accessError;
   c.set("auth", auth);
@@ -94,9 +102,13 @@ app.post("/council/deliberate", async (c) => {
   if (typeof body.query !== "string" || !body.query.trim()) {
     return c.json({ detail: "query is required" }, 400);
   }
+  const members = Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS;
+  const chairman = body.chairman ?? DEFAULT_CHAIRMAN;
+  const retired = retiredSelectionDetail([...members, chairman]);
+  if (retired) return c.json({ detail: retired }, 422);
   const options: RunCouncilOptions = {
-    members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
-    chairman: body.chairman ?? DEFAULT_CHAIRMAN,
+    members,
+    chairman,
     query: body.query,
     policies: POLICIES,
     gatePolicyRef: body.gate_policy_ref,
@@ -112,6 +124,34 @@ app.post("/council/deliberate", async (c) => {
   }
 });
 
+const PROVIDERS: readonly Provider[] = ["workers_ai", "self_hosted", "azure_foundry", "openrouter", "anthropic", "openai"];
+
+/**
+ * One completion from one Council model, for Basyrix Code (services/code-api). It exists so there is
+ * a single model layer: the same catalogue, retirement check and encrypted provider keys as Council.
+ * Platform admin only, because it is an unmetered prompt. Never falls back to another model or to
+ * the mock: code written by a stand-in must not look like the chosen model's work.
+ */
+app.post("/council/complete", async (c) => {
+  const denied = requireRole(c, c.get("auth"), ["admin"]);
+  if (denied) return denied;
+  const body = await c.req.json();
+  const member = body.member as CouncilMember | undefined;
+  if (!member || !PROVIDERS.includes(member.provider) || typeof member.model !== "string" || !member.model) return c.json({ detail: "member needs a provider and a model" }, 400);
+  if (typeof body.system !== "string" || typeof body.prompt !== "string" || !body.prompt.trim()) return c.json({ detail: "system and prompt are required" }, 400);
+  if (body.system.length + body.prompt.length > 400_000) return c.json({ detail: "the prompt is too long" }, 413);
+  const retired = retiredSelectionDetail([member]);
+  if (retired) return c.json({ detail: retired }, 422);
+  const env = await reasonerEnv(c, undefined);
+  if (!providerConfigured(env, member.provider) || resolveMode(env, member.provider) !== "live") return c.json({ detail: `${member.provider} is not set up. Add its key in Connection setup > Council and Chat.` }, 503);
+  try {
+    return c.json({ text: await callLive(env, member, body.system, body.prompt, "code"), model: member.model });
+  } catch (error) {
+    if (error instanceof ReasonerError) return c.json({ detail: error.message }, 502);
+    throw error;
+  }
+});
+
 /** Every hosted model the council can seat, plus the defaults, so Settings never drifts from what the API accepts. */
 app.get("/council/models", (c) =>
   c.json({
@@ -119,6 +159,8 @@ app.get("/council/models", (c) =>
     default_members: DEFAULT_MEMBERS,
     default_chairman: DEFAULT_CHAIRMAN,
     chat_fallback: CHAT_FALLBACK_MODEL,
+    retired_workers_ai: RETIRED_WORKERS_AI_MODELS,
+    unlisted_workers_ai: UNLISTED_WORKERS_AI_MODELS,
   })
 );
 
@@ -139,11 +181,14 @@ app.post("/council/chat", async (c) => {
   if (typeof body.message !== "string" || !body.message.trim()) {
     return c.json({ detail: "message is required" }, 400);
   }
+  const members = Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS;
+  const retired = retiredSelectionDetail(members);
+  if (retired) return c.json({ detail: retired }, 422);
   try {
     const mainThread = await getOrCreateMainChatThread(c.env.COUNCIL_DB, c.get("auth").tenant_id); // create the tenant thread on first use
     const thread = await postChatMessage(c.env.COUNCIL_DB, mainThread.thread_id, {
       message: body.message,
-      members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
+      members,
       env: await reasonerEnv(c, body.api_keys),
     }, c.get("auth").tenant_id);
     return c.json(thread);
@@ -259,11 +304,15 @@ app.post("/workspaces/:id/decompose", async (c) => {
   if (typeof body.goal !== "string" || !body.goal.trim()) {
     return c.json({ detail: "goal is required" }, 400);
   }
+  const members = Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS;
+  const chairman = body.chairman ?? DEFAULT_CHAIRMAN;
+  const retired = retiredSelectionDetail([...members, chairman]);
+  if (retired) return c.json({ detail: retired }, 422);
   try {
     const result = await decomposeGoal(c.env.COUNCIL_DB, (c.req.param("id") === "main" ? mainWorkspaceId(c.get("auth").tenant_id) : c.req.param("id")), {
       goal: body.goal,
-      members: Array.isArray(body.members) && body.members.length > 0 ? body.members : DEFAULT_MEMBERS,
-      chairman: body.chairman ?? DEFAULT_CHAIRMAN,
+      members,
+      chairman,
       env: await reasonerEnv(c, body.api_keys),
     }, c.get("auth").tenant_id);
     return c.json(result);

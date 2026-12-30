@@ -124,6 +124,10 @@ impl Db for FakeAuthDb {
     async fn first(&self, sql: &str, binds: &[Bind]) -> Result<Option<Object>, Fault> {
         match sql {
             "SELECT * FROM sessions WHERE id = ?" => Ok(find(&self.sessions, "id", binds)),
+            "SELECT * FROM users WHERE id = (SELECT user_id FROM sessions WHERE id = ?)" => {
+                let owner = find(&self.sessions, "id", binds).and_then(|s| s.get("user_id").cloned());
+                Ok(owner.and_then(|id| self.users.iter().find(|u| u.get("id") == Some(&id)).cloned()))
+            }
             "SELECT * FROM users WHERE id = ?" => Ok(find(&self.users, "id", binds)),
             "SELECT * FROM api_keys WHERE key_hash = ?" => Ok(find(&self.api_keys.borrow(), "key_hash", binds)),
             other => Err(Fault::new(format!("FakeAuthDb: unsupported statement for first(): {other}"))),

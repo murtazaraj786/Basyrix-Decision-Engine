@@ -198,6 +198,19 @@ describe("enterprise_customer, the everything role", () => {
   });
 });
 
+describe("Basyrix Code", () => {
+  it("comes with the admin and enterprise roles, never with signup or the legacy role", () => {
+    for (const role of ["admin", "tenant_admin", "enterprise_customer", "code"]) expect(canAccess([role], "code", "approve"), role).toBe(true);
+    for (const role of ["customer", "shield_atlas", "soc", "atlas", "operate", "mail", "pending", "guest"]) expect(canAccess([role], "code", "read"), role).toBe(false);
+  });
+  it("lets a developer in without SecOps, and an approver sign off without preparing work", () => {
+    expect(canAccess(["code"], "secops", "read")).toBe(false);
+    expect(canAccess(["code_approver"], "code", "approve")).toBe(true);
+    expect(canAccess(["code_approver"], "code", "write")).toBe(false);
+    expect(canAccess(["demo"], "code", "write")).toBe(false);
+  });
+});
+
 describe("legacy customer role", () => {
   it("is unchanged: every product except mail and operate, still a Shield business role", () => {
     for (const surface of ["secops", "council", "automation", "deceng", "atlas", "spyshield"] as Surface[]) {

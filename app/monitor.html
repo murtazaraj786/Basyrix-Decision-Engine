@@ -815,8 +815,8 @@ tr:hover td{background:var(--surface2)}
  * library loads once; a failed load is forgotten so the next tab open retries.
  */
 const LIBS = {
-  globe: { js: "https://unpkg.com/globe.gl@2.39.3/dist/globe.gl.min.js" },
-  maplibre: { js: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js", css: "https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" },
+  globe: { js: "/vendor/globe.gl-2.39.3/globe.gl.min.js" },
+  maplibre: { js: "/vendor/maplibre-gl-4.7.1/maplibre-gl.js", css: "/vendor/maplibre-gl-4.7.1/maplibre-gl.css" },
 };
 const libLoads = {};
 function loadLib(name) {
@@ -1428,8 +1428,8 @@ async function loadGlobeTab() {
     }
     globeInstance = Globe()(container)
       .backgroundColor("rgba(0,0,0,0)")
-      .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-dark.jpg")
-      .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
+      .globeImageUrl("/vendor/three-globe-2.45.7/earth-dark.jpg")
+      .bumpImageUrl("/vendor/three-globe-2.45.7/earth-topology.png")
       .atmosphereColor("#5db9ff")
       .atmosphereAltitude(0.18)
       .pointAltitude((d) => severityAltitude(d.severity))
@@ -3171,6 +3171,7 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
       <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
       <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
       <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+      <a class="appmenu-item" data-app="code" href="https://code.basyrix.com/"><i class="bxi bxi-dsl"></i><span><b>Code</b><small>Secure your pipelines and ship reviewed changes</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Communicate</div>
@@ -3202,8 +3203,8 @@ if (deepSituation) openSituation(decodeURIComponent(deepSituation[1])).catch(() 
   if (!menu || typeof menu.showModal !== "function") return;
 
   // Which app this page is: by host in production, by page file on localhost and previews.
-  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", code: "code", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "code.html": "code", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];

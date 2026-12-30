@@ -112,6 +112,19 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
 @media(max-width:760px){.grid3,.plans{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.verdict{flex-direction:column;text-align:center}.hdr .wrap{padding-right:46px;gap:8px}.brand small{display:none}.hdr .btn.sm{padding:6px 9px;font-size:12px}}
 /* Phones: a signed-in business account adds Business and My scans to the header. Keep every action and drop the words that only repeat it (the emblem still links home; the plan shows on the Plans page). */
 @media(max-width:520px){.brand .brand-name,#planPill{display:none}.hdr .wrap{gap:6px}}
+
+.shield-previews{margin:38px 0 12px;padding:clamp(16px,4vw,28px);border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+.shield-preview-label{color:var(--cyan);font:600 12px/1.5 var(--font-mono);letter-spacing:.1em;text-transform:uppercase}
+.shield-previews h2{font-size:clamp(24px,3.5vw,34px);line-height:1.12;margin:8px 0}
+.shield-previews h3{font-size:17px;margin-bottom:6px}
+.shield-previews p:not(.shield-preview-label){color:var(--dim);max-width:66ch}
+.shield-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:18px}
+.shield-preview-grid article{border-top:1px solid var(--border);padding-top:14px}
+.shield-preview-grid p+p{margin-top:8px}
+.shield-preview-grid a{display:inline-flex;align-items:center;min-height:44px;margin-top:6px;text-decoration:underline;text-underline-offset:3px}
+.shield-preview-grid a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+#apkVerify code{overflow-wrap:anywhere}
+@media(max-width:680px){.shield-preview-grid{grid-template-columns:minmax(0,1fr);gap:12px}}
 </style>
 </head>
 <body>
@@ -145,8 +158,36 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
     <div class="grid3">
       <div class="card"><span class="card-ico">01</span><h3>Your files stay on your phone</h3><p>Your phone's diagnostic file is read right here in your browser. We only receive the handful of details needed to check for spyware, never your messages, photos or contacts.</p></div>
       <div class="card"><span class="card-ico">02</span><h3>Known indicators and suspicious behaviour</h3><p>We check for indicators published by Pegasus, Predator and mercenary-spyware investigations, and for behaviour that looks like spyware when no indicator matches.</p></div>
-      <div class="card"><span class="card-ico">03</span><h3>Keeps watching after you scan</h3><p>When researchers expose a new campaign, we re-check your past scans automatically and alert you if anything now matches.</p></div>
+      <div class="card"><span class="card-ico">03</span><h3>Re-checks saved scans</h3><p>When researchers expose a new campaign, Shield can re-check saved cloud scan evidence and alert you to a new match. Private Android checks do not create cloud scan history.</p></div>
     </div>
+    <section class="shield-previews" aria-labelledby="shield-addons-heading">
+      <p class="shield-preview-label">Shield add-on previews</p>
+      <h2 id="shield-addons-heading">Check a file. Investigate a device.</h2>
+      <p>Two separate previews, alongside the phone checks you can already use.</p>
+      <div class="shield-preview-grid">
+        <article>
+          <h3>Private Android tools</h3>
+          <p>Use My location to display your own GPS fix locally while the map is open. Guided containment opens settings you choose; it does not stop sessions. The company posture preview is local and does not enrol or manage devices.</p>
+          <a href="#scan-android">Get the signed Android app</a>
+        </article>
+        <article>
+          <h3>Family safety</h3>
+          <p>Consenting adults can create a private circle, check in or send an SOS to the circle. Joining does not enable GPS sharing. Physical watch pairing and remote device tracking are not available.</p>
+          <a href="https://basyrix.com/shield/wearables">Explore Family safety</a>
+        </article>
+        <article>
+          <h3>Shield antivirus preview</h3>
+          <p>The signed Android app can privately check readable installed app files or a file you select against a bundled exact-hash list. Wearable-related permissions are shown for review, not treated as spyware on their own. The iOS file-check preview is a Swift package, not a released iPhone app.</p>
+          <p>The Windows and macOS desktop preview checks one chosen file on demand using a separately installed ClamAV engine, without Microsoft Defender. It does not monitor files in real time or quarantine them.</p>
+          <a href="https://basyrix.com/shield#shield-av-preview">Explore the antivirus preview</a>
+        </article>
+        <article>
+          <h3>Premium EDR preview</h3>
+          <p>Endpoint detection and response (EDR) helps authorized teams review evidence from enrolled Windows devices in SecOps. The premium tenant-gated pilot is not enabled in production. The Windows agent remains an unsigned preview.</p>
+          <a href="https://basyrix.com/enterprise#enterprise-edr">Explore enterprise EDR</a>
+        </article>
+      </div>
+    </section>
   </section>
 
   <!-- PICK DEVICE -->
@@ -194,11 +235,11 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <!-- ANDROID -->
   <section id="v-scan-android" class="view">
     <div class="section-title">Check your Android phone</div>
-    <div class="grid3" style="grid-template-columns:1fr 1fr">
+    <div class="grid3 grid2">
       <div class="card"><h3>Option 1 · The Basyrix Shield app <span class="pill">Recommended</span></h3>
-        <p>Checks every installed app, its signing certificate and what it's allowed to do, plus your phone's security settings. Then it sends the results to your Basyrix Shield account.</p>
+        <p>Run the private installed-app or chosen-file check without an account. Or sign in and choose the separate cloud-assisted scan to review and save technical app evidence. App permissions and device posture are reviewed separately from exact-file matches.</p>
         <div class="cta" style="justify-content:flex-start"><a class="btn sm" id="apkLink" href="/downloads/spyshield.apk">Get the Android app</a></div>
-        <p class="note" id="apkInfo">Sign in to the app with this account. Results show up under My scans.</p>
+        <p class="note" id="apkInfo">Only opted-in cloud scans appear under My scans. You can delete selected scans or clear all personal scan history there.</p>
         <details class="note" id="apkVerify" hidden><summary>Verify the download</summary><div style="margin-top:6px">Android will ask you to allow installs from your browser. Before installing, you can check the file matches what we published:<br>SHA-256: <code id="apkSha"></code><br>Signed by certificate SHA-256: <code id="apkCert"></code></div></details></div>
       <div class="card"><h3>Option 2 · Upload a bug report</h3>
         <ol class="steps" style="margin:10px 0">
@@ -230,6 +271,12 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <section id="v-history" class="view">
     <div class="section-title">My scans</div>
     <div id="alertsBox"></div>
+    <div class="cta hidden" id="historyActions" style="justify-content:flex-start">
+      <label><input type="checkbox" id="scanSelectAll"> Select all shown</label>
+      <button class="btn sm" id="deleteSelectedScans" disabled>Delete selected</button>
+      <button class="btn sm ghost" id="deleteAllScans">Delete all my scan history</button>
+    </div>
+    <div id="historyMsg" class="msg" role="status"></div>
     <div class="list" id="historyList"></div>
     <p class="note" id="historyNote"></p>
     <p class="note"><a href="/spyshield-delete-account">Delete my account and all my data</a></p>
@@ -238,22 +285,21 @@ footer .wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
   <!-- PLANS -->
   <section id="v-plans" class="view">
     <div class="section-title">Plans</div>
-    <p class="sub">Every scan runs every check and always shows the verdict. Pro shows exactly what was found and adds anti-malware.</p>
+    <p class="sub">Every scan runs every check and always shows the verdict. Pro shows what was found and adds known-malware indicator checks. The separate Shield antivirus add-on is a preview.</p>
     <div class="plans bxi-check">
       <div class="card"><h3>Free</h3><p>For anyone worried about Pegasus.</p><ul><li>Pegasus check (known indicators)</li><li>Hidden-process check (iPhone)</li><li>Outdated-software warnings</li><li>Spyware and malware link checker</li><li>Alerts if anything else is found</li></ul></div>
-      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Anti-malware: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
-      <div class="card"><h3>Family <span class="note">coming soon</span></h3><p>Every device at home, and the people who might wander.</p><ul><li>Everything in Pro, for the whole family</li><li>Parental controls: screen time, app approval, content filters</li><li>Detection and response on every family device</li><li>Basyrix Shield Tag: a coin-sized LTE GPS tracker</li><li>Safe-place alerts</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="mailto:spyshield@basyrix.com?subject=Tell%20me%20when%20Basyrix%20Shield%20Family%20launches">Tell me when it launches</a></div></div>
+      <div class="card featured"><h3>Pro</h3><p>For journalists, activists, executives, anyone at risk.</p><ul><li>Known-malware indicators: apps, links and network contacts checked against MalwareBazaar, ThreatFox and URLhaus, updated daily</li><li>All 19 spyware families: Predator, KingsPawn, Candiru, Triangulation…</li><li>Suspicious-behaviour checks</li><li>Full evidence and removal steps</li><li>Automatic re-checks when new indicators are published</li><li>Unlimited history</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn sm" id="upgradeBtn" href="mailto:spyshield@basyrix.com?subject=Basyrix%20Shield%20Pro">Upgrade to Pro</a></div></div>
+      <div class="card"><h3>Family safety <span class="note">Android</span></h3><p>Private circles for consenting adults.</p><ul><li>Accept your own invitation</li><li>Choose when to send a check-in or SOS</li><li>No remote tracking, child tracking or emergency dispatch</li></ul><div class="cta" style="justify-content:flex-start"><a class="btn ghost sm" href="https://basyrix.com/shield/wearables">Explore Family safety</a></div></div>
     </div>
-    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols your fleet, sends detections into your security tools and shows them on the fleet detections map.</p>
+    <p class="note" style="margin-top:14px">Protecting a company's phones? <a href="https://basyrix.com/enterprise#mobile-security">Basyrix Shield for Business</a> enrols company devices and can send detections into your security tools.</p>
   </section>
 
-  <p class="note"><a href="/walk">Walk GPS</a> · Track your own position during a walk.</p>
+  <p class="note"><a href="/my-location">My location map</a> · View your own position privately, without sharing it.</p>
 
   <!-- BUSINESS -->
   <section id="v-business" class="view">
     <div class="section-title">Basyrix Shield for Business</div>
     <p><a href="/protection">Endpoint and AI protection</a>: manage device agents, browser policies and their evidence.</p>
-    <div class="upsell" style="border-color:#37C3EC55;background:#37C3EC0d"><div><b><i class="bxi bxi-signal"></i> Fleet detections</b><div class="note">See where spyware is being found across your fleet.</div></div><a class="btn sm" href="/fleet-map">Open fleet map</a></div>
     <div class="tabs"><button class="on" data-btab="overview" type="button">Overview</button><button data-btab="devices" type="button">Devices</button><button data-btab="enroll" type="button">Enroll a phone</button></div>
     <div id="b-overview">
       <div class="kpis" id="bKpis"></div>
@@ -298,7 +344,7 @@ const state = { me: null, pending: null, mode: "signup", mfaToken: null };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 async function api(path, opts = {}) {
-  const res = await fetch(path, { credentials: "include", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  const res = await fetch(path, { credentials: "include", cache: "no-store", ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
   let body = null;
   try { body = await res.json(); } catch {}
   if (!res.ok) { const e = new Error(body?.detail || `Request failed (${res.status})`); e.status = res.status; e.body = body; throw e; }
@@ -341,7 +387,7 @@ async function refreshMe() {
   if (signedIn) { pill.className = `pill ${state.me.plan}`; pill.textContent = { free: "Free", pro: "Pro", enterprise: "Business" }[state.me.plan]; }
 }
 $("navAuth").addEventListener("click", async () => {
-  if (state.me) { await fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); await refreshMe(); location.hash = "home"; return; }
+  if (state.me) { await fetch("/auth/logout", { method: "POST", credentials: "include" }).catch(() => {}); clearScanCache(); await refreshMe(); location.hash = "home"; return; }
   openAuth("login");
 });
 function openAuth(mode, pending = null) {
@@ -500,7 +546,7 @@ async function submitScan(submission, statusEl) {
   if (!state.me) { show(statusEl, "Create a free account to see your result. It keeps your scan history private to you."); openAuth("signup", { submission, statusEl }); return; }
   try {
     const result = await api("/spyshield/scans", { method: "POST", body: JSON.stringify(submission) });
-    sessionStorage.setItem(`ss:${result.id}`, JSON.stringify(result));
+
     location.hash = `result/${result.id}`;
   } catch (e) { show(statusEl, e.message, "err"); }
 }
@@ -540,8 +586,7 @@ function renderResult(r) {
 }
 async function loadResult(id) {
   const body = $("resultBody");
-  const cached = sessionStorage.getItem(`ss:${id}`);
-  if (cached) { body.innerHTML = renderResult(JSON.parse(cached)); return; }
+  sessionStorage.removeItem(`ss:${id}`); // Never display stale account scan data.
   body.innerHTML = '<p class="sub">Loading…</p>';
   try { body.innerHTML = renderResult(await api(`/spyshield/scans/${encodeURIComponent(id)}`)); }
   catch (e) { body.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
@@ -557,18 +602,65 @@ $("linkBtn").addEventListener("click", async () => {
 });
 
 // ---------- history ----------
+function clearScanCache() {
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith("ss:")) sessionStorage.removeItem(key);
+}
+function scanSelection() {
+  return Array.from($("historyList").querySelectorAll("[data-scan-select]:checked"), c => c.value);
+}
+function updateScanSelection() {
+  const boxes = Array.from($("historyList").querySelectorAll("[data-scan-select]"));
+  const selected = scanSelection().length;
+  $("scanSelectAll").checked = boxes.length > 0 && selected === boxes.length;
+  $("scanSelectAll").indeterminate = selected > 0 && selected < boxes.length;
+  $("scanSelectAll").disabled = boxes.length === 0;
+  $("deleteSelectedScans").disabled = selected === 0;
+  $("deleteSelectedScans").textContent = selected ? `Delete selected (${selected})` : "Delete selected";
+}
+$("scanSelectAll").addEventListener("change", () => {
+  $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.checked = $("scanSelectAll").checked; });
+  updateScanSelection();
+});
+async function deleteHistory(all) {
+  const ids = scanSelection();
+  if (!all && !ids.length) return;
+  if (!confirm(all ? "Permanently delete all your personal scans, including those not shown, and their related alerts? Your account and Family settings stay." : `Permanently delete ${ids.length} selected scan(s) and related alerts? Your account stays.`)) return;
+  $("deleteSelectedScans").disabled = true; $("deleteAllScans").disabled = true;
+  $("scanSelectAll").disabled = true;
+  $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.disabled = true; });
+  hide($("historyMsg"));
+  try {
+    const result = await api("/spyshield/scans/delete", { method: "POST", body: JSON.stringify(all ? {all:true,confirm:true} : {ids,confirm:true}) });
+    if (!Number.isInteger(result?.deleted)) throw new Error("Deletion could not be confirmed. Refresh history before retrying.");
+    clearScanCache(); $("resultBody").textContent = "";
+    await loadHistory();
+    show($("historyMsg"), `Deleted ${result.deleted} scan(s). Your account is unchanged.`);
+  } catch (e) {
+    show($("historyMsg"), e.message, "err");
+  } finally {
+    $("deleteAllScans").disabled = false;
+    $("historyList").querySelectorAll("[data-scan-select]").forEach(c => { c.disabled = false; });
+    updateScanSelection();
+  }
+}
+$("deleteSelectedScans").addEventListener("click", () => deleteHistory(false));
+$("deleteAllScans").addEventListener("click", () => deleteHistory(true));
 async function loadHistory() {
   if (!state.me) { openAuth("login"); return; }
   const list = $("historyList");
+  $("historyActions").classList.add("hidden");
   list.innerHTML = '<p class="sub">Loading…</p>';
   try {
     const [scans, alerts] = await Promise.all([api("/spyshield/scans"), api("/spyshield/alerts")]);
     const unread = alerts.filter((a) => !a.read_at);
     $("alertsBox").innerHTML = unread.map((a) => `<div class="upsell" style="border-color:#EF444466;background:#EF444410"><div><b><i class="bxi bxi-warning"></i> ${esc(a.title)}</b><div class="note">${new Date(a.created_at).toLocaleString()}</div></div><a class="btn sm" href="#result/${esc(a.scan_id)}" data-alert="${esc(a.id)}">View</a></div>`).join("");
     $("alertsBox").querySelectorAll("[data-alert]").forEach((b) => b.addEventListener("click", () => api(`/spyshield/alerts/${b.dataset.alert}/read`, { method: "POST" }).catch(() => {})));
-    list.innerHTML = scans.length ? scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center"><span class="dot d-${esc(s.verdict)}"></span><span><b>${esc(VERDICT[s.verdict].title)}</b><div class="note" style="margin:0">${esc(s.device?.label || s.device?.model || s.platform)} · ${new Date(s.created_at).toLocaleString()}${s.families?.length ? ` · ${esc(s.families.join(", "))}` : ""}</div></span></span><span class="note">${s.retro_at ? "re-checked" : ""}</span></div>`).join("") : '<div class="card"><p>No scans yet. <a href="#scan">Check your phone</a>.</p></div>';
-    list.querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", () => { sessionStorage.removeItem(`ss:${r.dataset.id}`); location.hash = `result/${r.dataset.id}`; }));
-    $("historyNote").textContent = state.me.plan === "free" ? "Free accounts keep the 3 most recent scans. Pro keeps everything and re-checks it automatically." : "";
+    list.innerHTML = scans.length ? scans.map((s) => `<div class="row" data-id="${esc(s.id)}"><span style="display:flex;gap:10px;align-items:center">${s.deletable === true ? `<input type="checkbox" data-scan-select value="${esc(s.id)}" aria-label="Select scan ${esc(s.device?.label || s.device?.model || s.platform)} ${esc(s.created_at)}">` : ""}<span class="dot d-${esc(s.verdict)}"></span><span><b>${esc(VERDICT[s.verdict].title)}</b><div class="note" style="margin:0">${esc(s.device?.label || s.device?.model || s.platform)} · ${new Date(s.created_at).toLocaleString()}${s.families?.length ? ` · ${esc(s.families.join(", "))}` : ""}</div></span></span><span class="note">${s.retro_at ? "re-checked" : ""}</span></div>`).join("") : '<div class="card"><p>No scans yet. <a href="#scan">Check your phone</a>.</p></div>';
+    list.querySelectorAll("[data-id]").forEach((r) => r.addEventListener("click", (e) => { if (e.target.matches("[data-scan-select]")) return; location.hash = `result/${r.dataset.id}`; }));
+    $("historyActions").classList.remove("hidden");
+    list.querySelectorAll("[data-scan-select]").forEach(c => c.addEventListener("change", updateScanSelection));
+    updateScanSelection();
+    $("historyNote").textContent = state.me.plan === "free" ? "Free accounts show the three most recent scans. Delete all my scan history also removes older personal scans not shown here." : "";
   } catch (e) { list.innerHTML = `<div class="msg on err">${esc(e.message)}</div>`; }
 }
 
@@ -734,6 +826,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
       <a class="appmenu-item" data-app="deceng" href="https://deceng.basyrix.com/"><i class="bxi bxi-gate"></i><span><b>Decision Engine</b><small>Run a decision through its policy gates</small></span></a>
       <a class="appmenu-item" data-app="auto" href="https://auto.basyrix.com/"><i class="bxi bxi-automation"></i><span><b>Hyper-Automation</b><small>Build and simulate response workflows</small></span></a>
       <a class="appmenu-item" data-app="council" href="https://council.basyrix.com/"><i class="bxi bxi-council"></i><span><b>Council</b><small>Ask several models, get one verified answer</small></span></a>
+      <a class="appmenu-item" data-app="code" href="https://code.basyrix.com/"><i class="bxi bxi-dsl"></i><span><b>Code</b><small>Secure your pipelines and ship reviewed changes</small></span></a>
     </div>
     <div class="appmenu-group">
       <div class="appmenu-label">Communicate</div>
@@ -765,8 +858,8 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("/spyshield-s
   if (!menu || typeof menu.showModal !== "function") return;
 
   // Which app this page is: by host in production, by page file on localhost and previews.
-  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", atlas: "atlas" };
-  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
+  var HOSTS = { operate: "operate", secops: "secops", deceng: "deceng", auto: "auto", council: "council", mail: "mail", spyshield: "spyshield", godseye: "godseye", labs: "labs", code: "code", atlas: "atlas" };
+  var PAGES = { "operate.html": "operate", "monitor.html": "secops", "fabric.html": "deceng", "automation.html": "auto", "council.html": "council", "mail.html": "mail", "mail-admin.html": "mail", "spyshield.html": "spyshield", "spyshield-godseye.html": "spyshield", "labs.html": "labs", "code.html": "code", "secops-search.html":"secops", "marketplace.html":"marketplace", "connectors.html":"connectors" };
   var host = location.hostname.split(".")[0];
   var file = location.pathname.split("/").pop();
   var current = location.hostname.endsWith("basyrix.com") ? HOSTS[host] : PAGES[file];

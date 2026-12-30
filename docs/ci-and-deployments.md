@@ -82,3 +82,12 @@ comparison, shared dependencies, parked services and deployment checkpoint recov
 Inspect the selection job's step summary to see exactly why a workflow selected work.
 Actual production release behavior must be observed on main after merge; PR CI does not
 deploy production Workers.
+
+## EU-only data
+
+`scripts/ci/eu-only.mjs` runs in the `changes` job, which every CI and deploy job depends on. A Worker that points at a database or bucket
+outside the EU, leaves out a `database_id` (Wrangler would then create one), adds an unreviewed kind of store or drops its Frankfurt
+placement fails the pull request. Before a release it also asks Cloudflare that every database and the mail bucket is locked to the EU.
+
+To add a database, create it with `--jurisdiction eu`, since the lock cannot be added later, and list it in that script. The six parked
+services still name old databases and cannot be released until they have EU ones.

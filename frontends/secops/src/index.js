@@ -50,6 +50,8 @@ export default createFrontendWorker({
       ],
     },
     { binding: "SECOPS_API", prefixes: ["/baselines"] },
+    // The GitHub card in Connections. code-api checks the session and the role itself.
+    { binding: "CODE_API", startsWith: ["/code/"] },
     { binding: "AUTH_API", prefixes: ["/auth"] },
   ],
 });

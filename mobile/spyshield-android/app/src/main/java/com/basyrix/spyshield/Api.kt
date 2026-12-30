@@ -65,7 +65,15 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
 
     fun submit(scan: JSONObject): JSONObject = call("POST", "/spyshield/scans", scan).first
 
-    private fun call(method: String, path: String, body: JSONObject? = null, auth: Boolean = true): Pair<JSONObject, String?> {
+    // Family never uses a business enrollment credential. Only the pinned official HTTPS
+    // origin is permitted; don't send its session to an override configured for a scanner test.
+    internal fun family(): FamilyClient = FamilyClient { method, path, body ->
+        require(baseUrl == "https://spyshield.basyrix.com") { "Family is not available on this build" }
+        if (session == null || enrollment != null) throw ApiError(401, "Sign in to a personal account")
+        call(method, "/spyshield/family" + path, body, personalFamily = true).first
+    }
+
+    private fun call(method: String, path: String, body: JSONObject? = null, auth: Boolean = true, personalFamily: Boolean = false): Pair<JSONObject, String?> {
         val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -74,8 +82,13 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("content-type", "application/json")
             conn.setRequestProperty("user-agent", "SpyShield-Android/${BuildConfig.VERSION_NAME}")
+            if (personalFamily) {
+                conn.useCaches = false
+                conn.setRequestProperty("cache-control", "no-store")
+                conn.setRequestProperty("origin", "https://spyshield.basyrix.com")
+            }
             if (auth) {
-                enrollment?.let { conn.setRequestProperty("x-spyshield-enrollment", it) }
+                if (!personalFamily) enrollment?.let { conn.setRequestProperty("x-spyshield-enrollment", it) }
                 session?.let { conn.setRequestProperty("cookie", "session=$it") }
             }
             if (body != null) {
@@ -83,6 +96,10 @@ class Api(context: Context, private val baseUrl: String = BuildConfig.BASE_URL) 
                 conn.outputStream.use { it.write(body.toString().toByteArray()) }
             }
             val status = conn.responseCode
+            if (personalFamily && (status < 200 || status >= 300)) {
+                if (status == 401) session = null
+                throw ApiError(status, "Family request failed")
+            }
             val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.readText().orEmpty()
             val json = runCatching { if (text.trimStart().startsWith("[")) JSONObject().put("items", JSONArray(text)) else JSONObject(text) }.getOrDefault(JSONObject())
             if (status >= 400) {

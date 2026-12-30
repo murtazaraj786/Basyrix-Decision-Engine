@@ -24,8 +24,8 @@ service = "auth-api"
 
 [[d1_databases]]
 binding = "LAB_DB"
-database_name = "secops-portal"
-database_id = "0f79e7d8-421c-4ee3-b6f0-8ac08930b22b"
+database_name = "secops-portal-eu"
+database_id = "5a7fbf63-9e5d-4a37-819c-c955696e4811"
 
 [[containers]]
 class_name = "AwsLab"

@@ -1,0 +1,52 @@
+name = "code-api"
+main = "src/worker.ts"
+compatibility_date = "2025-04-01"
+compatibility_flags = ["nodejs_compat", "enable_ctx_exports"]
+
+# Reached only through service bindings from the frontend Workers. A public *.workers.dev hostname
+# would skip the basyrix.com zone's WAF and rate-limit rules (see memory.md, 2026-11-17), so it is off.
+workers_dev = false
+
+# Basyrix Code: GitHub connections, pipeline scans, builder sessions and their audit trail.
+[[d1_databases]]
+binding = "CODE_DB"
+database_name = "code-api-code-db-eu"
+database_id = "4b2de4ed-6b44-48b4-873c-a80ae8c8c8a4"
+
+# Identity comes from auth-api (GET /auth/me), so this Worker holds no session keys and does not bind
+# AUTH_DB. It is therefore not part of the ML-DSA verifier inventory.
+[[services]]
+binding = "AUTH_API"
+service = "auth-api"
+
+# Every model call goes through Council: one model catalogue, one set of saved provider keys.
+[[services]]
+binding = "COUNCIL_API"
+service = "council-api"
+
+# One container per builder session. It sleeps after 10 idle minutes and is billed only while running.
+[[containers]]
+class_name = "CodeSandbox"
+image = "./sandbox/Dockerfile"
+instance_type = "standard-2"
+max_instances = 5
+
+# Cloudflare Code Mode: runs a script the builder's model wrote in a throwaway Worker with no network and no
+# bindings (src/codemode.ts). Open beta, and @cloudflare/codemode is experimental: remove this block to turn it off.
+[[worker_loaders]]
+binding = "LOADER"
+
+[[durable_objects.bindings]]
+name = "SANDBOX"
+class_name = "CodeSandbox"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CodeSandbox"]
+
+# Secret (.github/workflows/set-code-vault-key.yml sets it once and never overwrites it):
+#   CODE_VAULT_KEY   32 random bytes as hex. Encrypts each customer's GitHub App private key.
+
+[placement]
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"

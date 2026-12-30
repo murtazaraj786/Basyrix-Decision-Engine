@@ -20,12 +20,13 @@ use crate::val::{obj, s, Builder, Val};
 pub const ARTIFACT_RETENTION_DAYS: f64 = 180.0;
 
 /// `SCHEMA` in store.ts followed by `FAMILY_SCHEMA` in family-schema.ts.
-pub const SCHEMA: [&str; 17] = [
+pub const SCHEMA: [&str; 27] = [
     "CREATE TABLE IF NOT EXISTS scans (\n    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, subject TEXT NOT NULL, platform TEXT NOT NULL, source TEXT NOT NULL,\n    device_json TEXT NOT NULL, artifacts_json TEXT, result_json TEXT NOT NULL, verdict TEXT NOT NULL, score INTEGER NOT NULL,\n    families_json TEXT NOT NULL DEFAULT '[]', country TEXT, enrollment_id TEXT, created_at TEXT NOT NULL, retro_at TEXT)",
     "CREATE INDEX IF NOT EXISTS scans_tenant_created ON scans (tenant_id, created_at)",
     "CREATE INDEX IF NOT EXISTS scans_subject_created ON scans (subject, created_at)",
     "CREATE TABLE IF NOT EXISTS enrollments (\n    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, label TEXT NOT NULL, code_hash TEXT NOT NULL UNIQUE,\n    webhook_url TEXT, webhook_secret TEXT, forward_secops INTEGER NOT NULL DEFAULT 1,\n    created_by TEXT NOT NULL, created_at TEXT NOT NULL, revoked_at TEXT)",
     "CREATE TABLE IF NOT EXISTS alerts (\n    id TEXT PRIMARY KEY, tenant_id TEXT NOT NULL, subject TEXT NOT NULL, scan_id TEXT NOT NULL, title TEXT NOT NULL,\n    verdict TEXT NOT NULL, created_at TEXT NOT NULL, read_at TEXT)",
+    "CREATE TRIGGER IF NOT EXISTS scans_delete_alerts AFTER DELETE ON scans BEGIN DELETE FROM alerts WHERE scan_id = OLD.id AND tenant_id = OLD.tenant_id AND subject = OLD.subject; END",
     "CREATE TABLE IF NOT EXISTS rate_limits (key TEXT PRIMARY KEY, window_start TEXT NOT NULL, count INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS enrollment_deliveries (\n    enrollment_id TEXT NOT NULL, destination TEXT NOT NULL, ok INTEGER NOT NULL, status INTEGER, detail TEXT NOT NULL,\n    kind TEXT NOT NULL, at TEXT NOT NULL, last_ok_at TEXT, fail_streak INTEGER NOT NULL DEFAULT 0,\n    PRIMARY KEY (enrollment_id, destination))",
     "CREATE TABLE IF NOT EXISTS family_circles (id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL, created_at TEXT NOT NULL)",
@@ -38,6 +39,16 @@ pub const SCHEMA: [&str; 17] = [
     "CREATE TABLE IF NOT EXISTS family_place_state (place_id TEXT NOT NULL, subject TEXT NOT NULL, inside INTEGER NOT NULL, PRIMARY KEY (place_id, subject))",
     "CREATE TABLE IF NOT EXISTS family_events (\n     id TEXT PRIMARY KEY, circle_id TEXT NOT NULL, subject TEXT NOT NULL, who TEXT NOT NULL, kind TEXT NOT NULL,\n     place_id TEXT, detail TEXT, lat REAL, lon REAL, created_at TEXT NOT NULL, ack_by TEXT)",
     "CREATE INDEX IF NOT EXISTS family_events_circle ON family_events (circle_id, created_at)",
+    // Recipient consent migration: keep exact SQL parity with FAMILY_SCHEMA.
+    "CREATE TABLE IF NOT EXISTS family_location_epochs (circle_id TEXT PRIMARY KEY, epoch INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE IF NOT EXISTS family_location_migrations (id TEXT PRIMARY KEY)",
+    "CREATE TRIGGER IF NOT EXISTS family_location_initial_freeze AFTER INSERT ON family_location_migrations WHEN NEW.id='recipient-consent-v1' BEGIN UPDATE family_members SET sharing=0,sharing_until=NULL; END",
+    "INSERT OR IGNORE INTO family_location_epochs(circle_id,epoch) SELECT id,0 FROM family_circles",
+    "CREATE TRIGGER IF NOT EXISTS family_location_epoch_join AFTER INSERT ON family_members BEGIN INSERT INTO family_location_epochs(circle_id,epoch) VALUES(NEW.circle_id,1) ON CONFLICT(circle_id) DO UPDATE SET epoch=epoch+1; UPDATE family_members SET sharing=0,sharing_until=NULL WHERE circle_id=NEW.circle_id; END",
+    "CREATE TRIGGER IF NOT EXISTS family_location_epoch_leave AFTER DELETE ON family_members BEGIN INSERT INTO family_location_epochs(circle_id,epoch) VALUES(OLD.circle_id,1) ON CONFLICT(circle_id) DO UPDATE SET epoch=epoch+1; UPDATE family_members SET sharing=0,sharing_until=NULL WHERE circle_id=OLD.circle_id; END",
+    "CREATE TRIGGER IF NOT EXISTS family_location_epoch_identity AFTER UPDATE OF id,circle_id,subject,display_name,role ON family_members WHEN OLD.id IS NOT NEW.id OR OLD.circle_id IS NOT NEW.circle_id OR OLD.subject IS NOT NEW.subject OR OLD.display_name IS NOT NEW.display_name OR OLD.role IS NOT NEW.role BEGIN INSERT INTO family_location_epochs(circle_id,epoch) VALUES(OLD.circle_id,1) ON CONFLICT(circle_id) DO UPDATE SET epoch=epoch+1; INSERT INTO family_location_epochs(circle_id,epoch) SELECT NEW.circle_id,1 WHERE NEW.circle_id<>OLD.circle_id ON CONFLICT(circle_id) DO UPDATE SET epoch=epoch+1; UPDATE family_members SET sharing=0,sharing_until=NULL WHERE circle_id IN (OLD.circle_id,NEW.circle_id); END",
+    "CREATE TRIGGER IF NOT EXISTS family_location_epoch_remove_circle AFTER DELETE ON family_circles BEGIN DELETE FROM family_location_epochs WHERE circle_id=OLD.id; END",
+    "INSERT OR IGNORE INTO family_location_migrations(id) VALUES('recipient-consent-v1')",
 ];
 
 pub async fn ensure_schema<H: Host>(h: &H) -> Result<(), Fault> {
@@ -242,11 +253,26 @@ pub async fn get_scan<H: Host>(h: &H, id: &str, scope: &Scope) -> Result<Option<
     h.db().first(&format!("SELECT * FROM scans {} id = ?", and(&sql)), &binds).await?.as_ref().map(to_record).transpose()
 }
 
-pub async fn delete_scan<H: Host>(h: &H, id: &str, scope: &Scope) -> Result<bool, Fault> {
+pub async fn delete_owned_scans<H: Host>(h: &H, tenant: &str, subject: &str, ids: Option<&[String]>) -> Result<i64, Fault> {
     ensure_schema(h).await?;
-    let (sql, mut binds) = scope_clause(scope);
-    binds.push(Bind::text(id));
-    Ok(h.db().execute(&format!("DELETE FROM scans {} id = ?", and(&sql)), &binds).await? > 0)
+    let own = "tenant_id = ? AND subject = ? AND enrollment_id IS NULL";
+    let mut binds = vec![Bind::text(tenant), Bind::text(subject)];
+    let sql = if let Some(ids) = ids {
+        let list = Val::Arr(ids.iter().map(s).collect()).to_json();
+        binds.extend([
+            Bind::text(list.clone()),
+            Bind::text(tenant),
+            Bind::text(subject),
+            Bind::text(list.clone()),
+            Bind::int(ids.len() as i64),
+        ]);
+        format!(
+            "DELETE FROM scans WHERE {own} AND id IN (SELECT value FROM json_each(?)) AND (SELECT COUNT(*) FROM scans WHERE {own} AND id IN (SELECT value FROM json_each(?))) = ?"
+        )
+    } else {
+        format!("DELETE FROM scans WHERE {own}")
+    };
+    h.db().execute(&sql, &binds).await
 }
 
 /// Scans still holding artifacts, oldest-checked first: the retro-hunt work queue.
@@ -295,8 +321,8 @@ pub async fn expire_artifacts<H: Host>(h: &H) -> Result<(), Fault> {
 /// take the company's enrolled-fleet scans with them. Returns `(scans, alerts)`.
 pub async fn delete_subject_data<H: Host>(h: &H, subject: &str) -> Result<(i64, i64), Fault> {
     ensure_schema(h).await?;
-    let scans = h.db().execute("DELETE FROM scans WHERE subject = ?", &[Bind::text(subject)]).await?;
     let alerts = h.db().execute("DELETE FROM alerts WHERE subject = ?", &[Bind::text(subject)]).await?;
+    let scans = h.db().execute("DELETE FROM scans WHERE subject = ?", &[Bind::text(subject)]).await?;
     h.db().run("DELETE FROM rate_limits WHERE key = ?", &[Bind::text(format!("scan:{subject}"))]).await?;
     Ok((scans, alerts))
 }
@@ -309,7 +335,7 @@ pub async fn add_alert<H: Host>(h: &H, tenant_id: &str, subject: &str, scan_id: 
     let created_at = h.js().now_iso();
     h.db()
         .run(
-            "INSERT INTO alerts (id, tenant_id, subject, scan_id, title, verdict, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO alerts (id, tenant_id, subject, scan_id, title, verdict, created_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM scans WHERE id = ? AND tenant_id = ? AND subject = ?)",
             &[
                 Bind::text(id),
                 Bind::text(tenant_id),
@@ -318,6 +344,7 @@ pub async fn add_alert<H: Host>(h: &H, tenant_id: &str, subject: &str, scan_id: 
                 Bind::text(title),
                 Bind::text(verdict),
                 Bind::text(created_at),
+                Bind::text(scan_id), Bind::text(tenant_id), Bind::text(subject),
             ],
         )
         .await

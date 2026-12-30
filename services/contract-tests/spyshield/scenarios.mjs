@@ -130,6 +130,41 @@ const consumer = [
         assert.equal(res.status, 200, res.text);
         if (who === "free") mine.push(JSON.parse(res.text).id);
       }
+      const companion = await t.call("free Android companion provenance review", "POST", "/spyshield/scans", json(keys.free, { platform: "android", source: "android_app", artifacts: { packages: [{ id: "com.samsung.android.testfixture", label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", launcher: false }] } }));
+      assert.equal(companion.status, 200, companion.text);
+      const review = JSON.parse(companion.text);
+      assert.equal(review.verdict, "at_risk");
+      assert.equal(review.score, 5);
+      assert.equal(review.locked_count, 0);
+      assert.equal(review.findings[0].severity, "low");
+      assert.match(review.findings[0].title, /Review app installation source/);
+      const watch = { id: "com.samsung.android.testwatch", label: "Galaxy Watch5 Manager", installer: "com.samsung.android.app.watchmanager", system: false, launcher: false, permissions: ["android.permission.READ_SMS", "android.permission.READ_CALL_LOG", "android.permission.RECORD_AUDIO", "android.permission.CAMERA", "android.permission.ACCESS_FINE_LOCATION"] };
+      const buds = { id: "com.samsung.accessory.zenithmgr", label: "Galaxy Buds2 Pro", installer: "com.samsung.accessory.budsunitemgr", system: false, launcher: false };
+      const wearable = { platform: "android", source: "android_app", artifacts: { packages: [watch, buds], notification_listeners: [watch.id + "/.Listener", buds.id + "/.Listener"] } };
+      for (const plan of ["free", "pro", "bizA"]) {
+        const res = await t.call(`${plan} Android sensitive capability review`, "POST", "/spyshield/scans", json(keys[plan], wearable));
+        assert.equal(res.status, 200, res.text);
+        const parsed = JSON.parse(res.text);
+        assert.equal(parsed.verdict, "at_risk");
+        assert.equal(parsed.score, 30);
+        assert.equal(parsed.locked_count, 0);
+        assert.equal(parsed.findings.length, 2);
+        for (const f of parsed.findings) {
+          assert.equal(f.kind, "hygiene");
+          assert.equal(f.severity, "medium");
+          assert.match(f.title, /Review sensitive app access/);
+          assert.doesNotMatch(f.remediation.join(" "), /factory.reset|assume.*monitored|restart.*daily|upgrade/i);
+        }
+      }
+      const impersonation = { ...wearable, artifacts: { packages: [{ ...watch, cert_sha256: ["a".repeat(64)] }], notification_listeners: [watch.id], accessibility_services: [watch.id], device_admins: [watch.id] } };
+      const suspicious = await t.call("Android spoofed companion with active control", "POST", "/spyshield/scans", json(keys.free, impersonation));
+      assert.equal(suspicious.status, 200, suspicious.text);
+      assert.equal(JSON.parse(suspicious.text).verdict, "suspicious");
+      assert.equal(JSON.parse(suspicious.text).findings[0].severity, "high");
+      const known = await t.call("Android companion label with known spyware IOC", "POST", "/spyshield/scans", json(keys.free, { ...wearable, artifacts: { ...wearable.artifacts, packages: [{ ...watch, cert_sha256: ["3ac97735164824657b683e805133b1274b2dedabf9fdd6aa9aca31089d501e64"] }] } }));
+      assert.equal(known.status, 200, known.text);
+      assert.equal(JSON.parse(known.text).verdict, "compromised");
+      assert.ok(JSON.parse(known.text).findings.some((f) => f.kind === "ioc" && f.confidence === "high"));
       for (let i = 0; i < 3; i++) await t.quiet("POST", "/spyshield/scans", json(keys.free, CLEAN));
       await each(t, [
         ["free history is three deep", "GET", "/spyshield/scans", keys.free, 200],
@@ -140,15 +175,64 @@ const consumer = [
         // A key's subject is the key, not its owner: the person's session has a separate history.
         ["a key's scan is not its owner's", "GET", `/spyshield/scans/${mine[0]}`, t.fx.sessions.free, 404],
         ["someone else's scan", "GET", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
-        ["someone else's delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.pro, 404],
-        ["delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 200],
-        ["delete again", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 404],
-        ["gone", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 404],
+        ["someone else's key delete", "DELETE", `/spyshield/scans/${mine[0]}`, keys.pro, 401],
+        ["own key delete refused", "DELETE", `/spyshield/scans/${mine[0]}`, keys.free, 401],
+        ["key scan still exists", "GET", `/spyshield/scans/${mine[0]}`, keys.free, 200],
         ["alerts", "GET", "/spyshield/alerts", keys.free, 200],
         ["unknown alert", "POST", "/spyshield/alerts/nope/read", keys.free, 404],
         ["an API key cannot erase an account", "POST", "/spyshield/account/delete", keys.free, 401],
-        ["account delete", "POST", "/spyshield/account/delete", t.fx.sessions.free, 200],
-        ["nothing left", "GET", "/spyshield/scans", keys.free, 200],
+      ]);
+      // Deletion is strictly a personal-cookie action, not a key or fleet-read action.
+      const sameOrigin = (session) => ({ headers: { ...session.headers, origin: "https://spyshield.basyrix.com", "sec-fetch-site": "same-origin" } });
+      const owner = sameOrigin(t.fx.sessions.free), other = sameOrigin(t.fx.sessions.pro);
+      const ownIds = [];
+      for (let i = 0; i < 4; i++) {
+        const made = await t.call(`personal scan ${i}`, "POST", "/spyshield/scans", json(owner, CLEAN));
+        assert.equal(made.status, 200);
+        ownIds.push(JSON.parse(made.text).id);
+      }
+      const foreign = await t.call("other personal scan", "POST", "/spyshield/scans", json(other, CLEAN));
+      assert.equal(foreign.status, 200);
+      const foreignId = JSON.parse(foreign.text).id;
+      const path = "/spyshield/scans/delete";
+      await each(t, [
+        ["foreign personal delete", "DELETE", `/spyshield/scans/${ownIds[0]}`, other, 404],
+        ["personal cannot delete key history", "DELETE", `/spyshield/scans/${mine[0]}`, owner, 404],
+        ["no origin", "POST", path, json(t.fx.sessions.free,{ ids:[ownIds[0]], confirm:true }),403],
+        ["wrong origin", "POST", path, json({headers:{...owner.headers,origin:"https://evil.example"}},{all:true,confirm:true}),403],
+        ["wrong fetch site", "POST", path, json({headers:{...owner.headers,"sec-fetch-site":"cross-site"}},{all:true,confirm:true}),403],
+        ["key bulk refused", "POST", path, json(keys.free,{all:true,confirm:true}),401],
+        ["mixed foreign selection fails entirely", "POST", path, json(owner,{ids:[ownIds[0],foreignId],confirm:true}),404],
+        ["no confirmation", "POST", path, json(owner,{ids:[ownIds[0]],confirm:false}),400],
+        ["oversized body", "POST", path, json(owner," ".repeat(32001)),413],
+        ["first still exists after mixed selection", "GET", `/spyshield/scans/${ownIds[0]}`, owner, 200],
+        ["second still exists after mixed selection", "GET", `/spyshield/scans/${ownIds[1]}`, owner, 200],
+      ]);
+      const selected = await t.call("select two owned scans", "POST", path, json(owner,{ids:[ownIds[0],ownIds[1]],confirm:true}));
+      assert.equal(selected.status,200,selected.text);
+      assert.deepEqual(JSON.parse(selected.text),{deleted:2});
+      await each(t, [
+        ["selected first gone", "GET", `/spyshield/scans/${ownIds[0]}`, owner,404],
+        ["selected second gone", "GET", `/spyshield/scans/${ownIds[1]}`, owner,404],
+        ["retry stale selection", "POST", path, json(owner,{ids:[ownIds[0]],confirm:true}),404],
+        ["single personal delete", "DELETE", `/spyshield/scans/${ownIds[2]}`, owner,200],
+        ["single personal repeat", "DELETE", `/spyshield/scans/${ownIds[2]}`, owner,404],
+      ]);
+      const bulk = await t.call("delete all personal history", "POST", path, json(owner,{all:true,confirm:true}));
+      assert.equal(bulk.status,200,bulk.text);
+      assert.deepEqual(JSON.parse(bulk.text),{deleted:1});
+      const retry = await t.call("repeat delete all", "POST", path, json(owner,{all:true,confirm:true}));
+      assert.equal(retry.status,200,retry.text);
+      assert.deepEqual(JSON.parse(retry.text),{deleted:0});
+      const history = await t.call("personal history empty", "GET", "/spyshield/scans", owner);
+      assert.equal(history.status,200);
+      assert.deepEqual(JSON.parse(history.text),[]);
+      await each(t, [
+        ["personal account still signed in", "GET", "/spyshield/me", owner,200],
+        ["foreign personal scan intact", "GET", `/spyshield/scans/${foreignId}`, other,200],
+        ["key-owned scan intact", "GET", `/spyshield/scans/${mine[0]}`, keys.free,200],
+        ["account delete", "POST", "/spyshield/account/delete", t.fx.sessions.free,200],
+        ["key history separate", "GET", "/spyshield/scans", keys.free,200],
       ]);
     },
   },
@@ -183,6 +267,11 @@ const consumer = [
       const made = await t.call("create circle", "POST", `${fam}/circles`, json(ana, { name: " Home\u0007  base ", display_name: "Ana" }));
       assert.equal(made.status, 201, made.text);
       const id = JSON.parse(made.text).id;
+      const capability = await t.call("native safety capability", "GET", `${fam}/location-capability`, ana);
+      assert.equal(capability.status, 200);
+      assert.deepEqual(JSON.parse(capability.text), { enabled: false, safetyVersion: 1 });
+      assert.ok(capability.headers.includes("cache-control: no-store"));
+      assert.ok(capability.headers.includes("x-content-type-options: nosniff"));
       await each(t, [
         ["one circle each", "POST", `${fam}/circles`, json(ana, { name: "Second" }), 409],
         ["not a member", "GET", `${fam}/circles/${id}/map`, ben, 404],
@@ -207,23 +296,42 @@ const consumer = [
       ]);
       const place = await t.call("place", "POST", `${fam}/circles/${id}/places`, json(ana, { name: "School", lat: 51.5, lon: -0.12, radius_m: 150.5 }));
       assert.equal(place.status, 201, place.text);
+      const safetyCircles = await t.call("native safety circles omit places", "GET", `${fam}/circles?view=safety`, ben);
+      assert.equal(safetyCircles.status, 200);
+      assert.deepEqual(JSON.parse(safetyCircles.text).circles[0].places, []);
       await each(t, [
         ["enabled must be boolean", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: "yes" }), 400],
         ["bad duration", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 0 }), 400],
-        ["start sharing", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 90.5 }), 200],
+        ["legacy sharing refused", "POST", `${fam}/circles/${id}/me/sharing`, json(ben, { enabled: true, duration_minutes: 90.5 }), 409],
         ["visibility", "GET", `${fam}/me/visibility`, ben, 200],
-        ["arrive with a low battery", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12, accuracy: 12.5, battery: 9.6 }), 200],
-        ["same place, still low", "POST", `${fam}/location`, json(ben, { lat: 51.5001, lon: -0.12, battery: 9 }), 200],
-        ["leave", "POST", `${fam}/location`, json(ben, { lat: 52.5, lon: -0.12 }), 200],
+        ["recipient review current member", "GET", `${fam}/circles/${id}/consent-review`, ben, 200],
+        ["legacy update refused", "POST", `${fam}/location`, json(ben, { lat: 51.5, lon: -0.12, accuracy: 12.5, battery: 9.6 }), 409],
+        ["second legacy update refused", "POST", `${fam}/location`, json(ben, { lat: 51.5001, lon: -0.12, battery: 9 }), 409],
+        ["legacy update remains refused", "POST", `${fam}/location`, json(ben, { lat: 52.5, lon: -0.12 }), 409],
         ["map", "GET", `${fam}/circles/${id}/map`, ana, 200],
         ["share protection", "POST", `${fam}/circles/${id}/me/protection-sharing`, json(ben, { enabled: true }), 200],
         ["an infected scan", "POST", "/spyshield/scans", json(ben, INFECTED), 200],
-        ["map says needs attention", "GET", `${fam}/circles/${id}/map`, ana, 200],
+        ["map remains frozen", "GET", `${fam}/circles/${id}/map`, ana, 200],
         ["check in", "POST", `${fam}/circles/${id}/checkin`, json(ana, { note: "  home\n safe " }), 201],
       ]);
       const sos = await t.call("sos", "POST", `${fam}/circles/${id}/sos`, json(ben, { note: "help" }));
       assert.equal(sos.status, 201, sos.text);
+      assert.equal(JSON.parse(sos.text).shared_position, false);
       const sosId = JSON.parse(sos.text).id;
+      const blocked = (origin, site) => ({ ...json(ben, { include_location: false }), headers: { ...ben.headers, "content-type": "application/json", origin, "sec-fetch-site": site } });
+      await each(t, [
+        ["cross-site Family mutation rejected", "POST", `${fam}/circles/${id}/sos`, blocked("https://outside.example", "cross-site"), 403],
+        ["sibling-site Family mutation rejected", "POST", `${fam}/circles/${id}/sos`, blocked("https://basyrix.com", "same-site"), 403],
+      ]);
+      const safeSos = await t.call("location-free native SOS", "POST", `${fam}/circles/${id}/sos`, {
+        ...json(ben, { include_location: false, lat: 0, lon: 0 }),
+        headers: { ...ben.headers, "content-type": "application/json", origin: "https://spyshield.basyrix.com" },
+      });
+      assert.equal(safeSos.status, 201);
+      assert.equal(JSON.parse(safeSos.text).shared_position, false);
+      const safeEvents = await t.call("native safety events omit all historical SOS coordinates", "GET", `${fam}/circles/${id}/events?view=safety`, ana);
+      assert.equal(safeEvents.status, 200);
+      assert.ok(JSON.parse(safeEvents.text).events.every(event => !("lat" in event) && !("lon" in event)));
       await each(t, [
         ["acknowledge", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 200],
         ["acknowledge again", "POST", `${fam}/circles/${id}/events/${sosId}/ack`, ana, 404],

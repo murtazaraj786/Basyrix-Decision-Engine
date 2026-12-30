@@ -82,7 +82,7 @@ app.get("/reasoners", (c) => {
     Object.values(REASONERS).map((config) => ({
       ...config,
       provider: config.provider ?? c.env.BASYRIX_LLM_PROVIDER ?? "workers_ai",
-      model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+      model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/ibm-granite/granite-4.0-h-micro",
     }))
   );
 });
@@ -93,7 +93,7 @@ app.get("/reasoners/:ref", (c) => {
   return c.json({
     ...config,
     provider: config.provider ?? c.env.BASYRIX_LLM_PROVIDER ?? "workers_ai",
-    model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/meta/llama-3.1-8b-instruct-fast",
+    model: config.model ?? c.env.BASYRIX_LLM_MODEL ?? "@cf/ibm-granite/granite-4.0-h-micro",
   });
 });
 

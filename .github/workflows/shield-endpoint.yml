@@ -41,6 +41,11 @@ jobs:
       - run: cargo +1.100.0 test --locked
       # Tests and CI NEVER invoke live lock, isolation or alarm actions.
       - run: cargo +1.100.0 run --locked -- dry-run
+      - run: cargo +1.100.0 run --locked -- browser-setup --dry-run
+      - name: Test read-only browser discovery with dummy local paths
+        shell: powershell
+        if: runner.os == 'Windows'
+        run: .\test\browser-discovery.ps1
       - run: cargo +1.100.0 build --locked --release
         if: runner.os == 'Windows' && inputs.package_preview
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

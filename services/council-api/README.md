@@ -42,6 +42,7 @@ where this deliberately diverges from both reference projects.
 ```text
 GET  /health
 GET  /policies
+GET  /council/models              hosted catalogue, defaults, retired/unlisted Workers AI IDs
 
 POST /council/deliberate           { query, members?, chairman?, gate_policy_ref?, api_keys? }
 GET  /council/sessions/:id
@@ -59,9 +60,7 @@ POST /workspaces/:id/decompose     { goal, members?, chairman?, api_keys? }
 ```
 
 `members`/`chairman` default to `DEFAULT_MEMBERS`/`DEFAULT_CHAIRMAN` in
-`src/data.ts` (three `workers_ai` members) if omitted — a real deployment
-should pass real, distinct members across providers, the same way
-llm-council mixes vendors.
+`src/data.ts` (five distinct current Workers AI members and a separate chairman, including GLM 5.3 and DeepSeek V4.1 Flash on Workers Paid; the GPT-OSS 20B low-effort chat fallback remains low-cost) if omitted. [Cloudflare retired multiple October defaults on 20 November 2026](https://developers.cloudflare.com/changelog/post/2026-11-05-planned-model-deprecations/). Known retired Workers AI selections return 422 before any provider call or chat write. Change the saved panel under Connection setup → Council and Chat or explicitly reset to defaults; existing saved model choices are never silently swapped. `GET /council/models` includes the currently offered hosted catalogue and a `retired_workers_ai` list. The exact Llama 3.1 8B Fast variant is no longer listed in the live catalogue (although a bounded direct request on 24 December succeeded), so it is no longer offered or used by default; existing explicit choices are warned about, not falsely reported as retired or automatically changed. `unlisted_workers_ai` reports those identifiers separately.
 
 `api_keys: { anthropic?, openai?, openrouter? }` on the two deliberation
 routes lets a caller bring its own key for that single request instead of
@@ -162,3 +161,7 @@ npm test
 npm run dev
 npm run deploy
 ```
+
+### Azure Foundry compatibility
+
+The optional `azure_foundry` provider now uses Microsoft's [OpenAI v1 inference API](https://learn.microsoft.com/en-us/azure/ai-foundry/how-to/model-inference-to-openai-migration) by default. Set `AZURE_FOUNDRY_ENDPOINT` to the Azure resource HTTPS origin (or explicit `/openai/v1` path), `AZURE_FOUNDRY_API_KEY` to the deployment's key, and the Council member's `model` to the Azure deployment name, not a Cloudflare ID. Requests use `/openai/v1/chat/completions`, Bearer API-key authentication, and `max_completion_tokens` without a fixed temperature. An explicitly pinned dated `AZURE_FOUNDRY_API_VERSION` keeps the legacy `/models/chat/completions` request, `api-key` header and `max_tokens`. Legacy compatibility is transitional, not a guarantee of continued provider support. No credentials are stored in source; redirects are rejected. Check your deployment's model-specific API support before enabling.

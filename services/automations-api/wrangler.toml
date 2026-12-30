@@ -14,16 +14,16 @@ workers_dev = false
 # canvas's in-memory state.
 [[d1_databases]]
 binding = "AUTOMATIONS_DB"
-database_name = "automations"
-database_id = "85c8e259-6582-45cc-8895-1f67cd5ee333"
+database_name = "automations-eu"
+database_id = "5e419750-7574-4128-8faf-075ce49c7024"
 
 # Shared identity store (services/shared/auth) -- read-only from here. auth-api owns writes
 # (signup/login/logout/key issuance); this binding lets this Worker verify session cookies
 # and API keys locally, including session revocation checks, without a network hop.
 [[d1_databases]]
 binding = "AUTH_DB"
-database_name = "auth"
-database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
+database_name = "auth-eu"
+database_id = "6ee6fdec-4c04-46ec-b60d-b309c5a8e941"
 
 # Secrets (set via `wrangler secret put <NAME>`, not committed here):
 #   JWT_SIGNING_SECRET                              — must match auth-api's exactly, or sessions issued by auth-api won't verify here
@@ -33,7 +33,8 @@ database_id = "5c1204c5-999b-4f07-946c-b0ce2015d439"
 # the database, the request crosses the Atlantic once and the queries are local. The frontend
 # Workers that call this one through service bindings stay at the edge and keep serving assets.
 [placement]
-mode = "smart"
+# Beside the EU databases (docs/move-to-eu.md). Smart Placement needs steady traffic to move a Worker.
+region = "aws:eu-central-1"
 
 # ML-DSA cutover: provision MLDSA_PUBLIC_KEY + MLDSA_KEY_ID on every consumer,
 # MLDSA_PRIVATE_KEY only on auth-api, then set AUTH_TOKEN_PROFILE=ML-DSA-87.

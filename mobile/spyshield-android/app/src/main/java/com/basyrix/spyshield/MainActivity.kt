@@ -22,6 +22,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
@@ -32,6 +34,11 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private lateinit var api: Api
     private lateinit var root: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var reportBack: Button
+    private var reportNavigation = ReportNavigation<JSONObject>()
+    private var unregisterReportBack: (() -> Unit)? = null
+    private var screenEpoch = 0
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -49,10 +56,39 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(28), dp(20), dp(28))
         }
-        val scroll = ScrollView(this).apply { setBackgroundColor(cBg); addView(root) }
-        setContentView(scroll)
-        fitSystemBars(scroll)
-        if (api.signedIn) showHome() else showAuth()
+        scroll = ScrollView(this).apply { setBackgroundColor(cBg); addView(root) }
+        // Keep the report's exit visible even at the bottom of a long findings list.
+        reportBack = Button(this).apply {
+            text = "Back to scan"
+            isAllCaps = false
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            minHeight = dp(48)
+            setTextColor(cText)
+            background = rounded(cSurface, cBorder)
+            visibility = View.GONE
+            setOnClickListener { leaveReport() }
+        }
+        val frame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(cBg)
+            addView(reportBack, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(dp(20), dp(8), dp(20), dp(4))
+            })
+            addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        setContentView(frame)
+        fitSystemBars(frame)
+        // Retain only in-memory state during rotation, never put private report details in a Bundle.
+        @Suppress("UNCHECKED_CAST")
+        if (api.signedIn) (lastNonConfigurationInstance as? ReportNavigation<JSONObject>)?.let { reportNavigation = it }
+        val session = api.session
+        val enrollment = api.enrollment
+        reportNavigation.reconcile(session, enrollment)
+        val report = reportNavigation.latest
+        if (!api.signedIn) showAuth()
+        else if (reportNavigation.showing && report != null) showResult(report, session, enrollment)
+        else showHome()
     }
 
     /**
@@ -75,15 +111,112 @@ class MainActivity : Activity() {
         view.requestApplyInsets()
     }
 
+    // Android 13+ uses the predictive/system back dispatcher; older Android uses onBackPressed.
+    private fun setReportBack(visible: Boolean) {
+        reportBack.visibility = if (visible) View.VISIBLE else View.GONE
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (visible && unregisterReportBack == null) {
+                val callback = OnBackInvokedCallback { leaveReport() }
+                val dispatcher = onBackInvokedDispatcher
+                dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+                unregisterReportBack = { dispatcher.unregisterOnBackInvokedCallback(callback) }
+            } else if (!visible) {
+                unregisterReportBack?.invoke()
+                unregisterReportBack = null
+            }
+        }
+    }
+
+    @Deprecated("Use the system back dispatcher on Android 13+")
+    override fun onBackPressed() {
+        if (!leaveReport()) super.onBackPressed()
+    }
+
+    private fun leaveReport(): Boolean {
+        if (!reportNavigation.leave()) return false
+        if (!api.signedIn) showAuth("login") else showHome()
+        return true
+    }
+
+    private fun resetScreen(report: Boolean = false) {
+        screenEpoch++
+        root.removeAllViews()
+        setReportBack(report)
+        scroll.scrollTo(0, 0)
+        val epoch = screenEpoch
+        scroll.post { if (epoch == screenEpoch) scroll.scrollTo(0, 0) }
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any? =
+        reportNavigation.takeIf { it.reconcile(api.session, api.enrollment) }
+
+    override fun onResume() {
+        super.onResume()
+        val hadReport = reportNavigation.latest != null
+        if (hadReport && !reportNavigation.reconcile(api.session, api.enrollment)) showHome()
+    }
+
     override fun onDestroy() {
+        setReportBack(false)
         worker.shutdownNow()
+        main.removeCallbacksAndMessages(null)
         super.onDestroy()
+    }
+
+
+    private fun chooseLocalFile() {
+        try {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                // Ask providers for local content; the provider ultimately decides availability.
+                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            }, 411)
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.app.AlertDialog.Builder(this).setMessage("No document picker is available.")
+                .setPositiveButton("Close", null).show()
+        }
+    }
+
+    @Deprecated("Uses the platform document picker without additional app dependencies")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != 411 || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        if (uri.scheme != "content") return
+        worker.execute {
+            val message = try {
+                val indicators = assets.open("local-file-indicators.txt").bufferedReader().use {
+                    LocalFileScan.catalog(it.lineSequence())
+                }
+                val result = contentResolver.openInputStream(uri)?.use { LocalFileScan.scan(it, indicators) }
+                when (result) {
+                    is LocalFileScan.Verdict.Match ->
+                        "This file matched a known SHA-256 indicator from the ${result.feed} feed. Do not open it until you have reviewed the result."
+                    LocalFileScan.Verdict.NoKnownMatch ->
+                        "No match in the bundled known-file list. This does not mean the file is safe."
+                    LocalFileScan.Verdict.TooLarge -> "Not scanned: this file is larger than 64 MiB."
+                    LocalFileScan.Verdict.Empty -> "Not scanned: this file is empty."
+                    else -> "Not scanned: the file could not be read."
+                }
+            } catch (_: Exception) {
+                "Not scanned: the file or indicator list could not be read."
+            }
+            main.post {
+                if (!isFinishing && !isDestroyed) {
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("Private file check").setMessage(message)
+                        .setPositiveButton("Close", null).show()
+                }
+            }
+        }
     }
 
     // ---- screens --------------------------------------------------------------------------------
 
     private fun showAuth(mode: String = "signup", mfaToken: String? = null) {
-        root.removeAllViews()
+        reportNavigation.clear()
+        resetScreen()
         header("Is someone watching your phone?", "Basyrix Shield checks for known indicators and suspicious behaviour linked to Pegasus, Predator and other spyware. The Pegasus check is free.")
         val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         val pass = input("Password (8+ characters)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -117,63 +250,120 @@ class MainActivity : Activity() {
             api.enrollment = c
             showHome()
         }
+        secondary("Check a file privately") { chooseLocalFile() }
+        if (api.enrollment == null) secondary("Private installed-app check") { startActivity(Intent(this, LocalAvActivity::class.java)) }
         footer()
     }
 
     /** Shown once, before the first scan reads anything (Google Play prominent disclosure). */
     private fun showDisclosure() {
-        root.removeAllViews()
+        reportNavigation.leave()
+        resetScreen()
         header("Before your first scan", "To look for spyware, Basyrix Shield needs to check the apps installed on this phone.")
         card(cBorder) {
             text("What Basyrix Shield reads", 15f, cText, bold = true, into = it)
             text("• The name, installer and signing certificate of every installed app\n• Which permissions each app has, and whether it can read your screen, manage the device or read notifications\n• A fingerprint of apps that didn't come from an app store\n• Your Android version, security patch and security settings", 14f, cDim, into = it)
             text("What Basyrix Shield never reads", 15f, cText, bold = true, into = it)
-            text("Your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
+            text("This spyware check does not read your messages, photos, files, contacts, calls, browsing or location.", 14f, cDim, into = it)
             text("Why", 15f, cText, bold = true, into = it)
             text("These details are sent to Basyrix Shield and compared with published evidence of Pegasus, Predator, stalkerware and other spyware, then saved to your private scan history.", 14f, cDim, into = it)
         }
         primary("Agree and continue") { api.inventoryConsent = true; showHome() }
+        if (api.enrollment == null) secondary("Private installed-app check (no upload)") { startActivity(Intent(this, LocalAvActivity::class.java)) }
+        if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
+        if (api.enrollment != null && api.session == null) secondary("Company device posture preview") { startActivity(Intent(this, EnterprisePostureActivity::class.java)) }
         secondary("Read the privacy policy") { open("/spyshield-privacy") }
         secondary("Not now") { showAuth() }
         footer()
     }
 
+    private fun openFamily() = startActivity(Intent(this, FamilyActivity::class.java))
+
     private fun open(path: String) = startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + path)))
 
     private fun showHome() {
+        if (!api.signedIn) return showAuth("login")
+        reportNavigation.reconcile(api.session, api.enrollment)
+        reportNavigation.leave()
         if (!api.inventoryConsent) return showDisclosure()
-        root.removeAllViews()
+        resetScreen()
         header("Ready to scan", "Basyrix Shield will check every app on this phone, its signing certificate and what it's allowed to do, plus your security settings. Takes under a minute.")
         val status = text(if (api.enrollment != null) "Reporting to your company's security team." else "Signed in.", 14f, cDim)
+        if (api.enrollment != null && api.session == null) secondary("Company device posture preview") { startActivity(Intent(this, EnterprisePostureActivity::class.java)) }
         val progress = ProgressBar(this).apply { visibility = View.GONE; isIndeterminate = true }
         root.addView(progress)
+        var previousReportButton: Button? = null
         primary("Scan this phone") { v ->
             v.isEnabled = false
+            previousReportButton?.isEnabled = false
             progress.visibility = View.VISIBLE
+            val epoch = screenEpoch
+            fun currentScreen() = epoch == screenEpoch && !isFinishing && !isDestroyed
+            val session = api.session
+            val enrollment = api.enrollment
             worker.execute {
                 try {
-                    val snapshot = Collector(this).collect { p -> main.post { status.text = p } }
-                    main.post { status.text = "Checking against every known spyware family…" }
+                    val snapshot = Collector(this).collect { p -> main.post { if (currentScreen()) status.text = p } }
+                    // Guard against known account changes; an already in-flight request is not
+                    // atomically cancelled by screen navigation or sign-out.
+                    if (api.session != session || api.enrollment != enrollment) {
+                        main.post { if (currentScreen()) { reportNavigation.clear(); showHome() } }
+                        return@execute
+                    }
+                    main.post { if (currentScreen()) status.text = "Checking against every known spyware family…" }
                     val result = api.submit(Payload.build(snapshot))
-                    main.post { showResult(result) }
+                    main.post {
+                        if (currentScreen()) {
+                            if (api.session == session && api.enrollment == enrollment) showResult(result, session, enrollment)
+                            else { reportNavigation.clear(); showHome() }
+                        }
+                    }
                 } catch (e: Api.ApiError) {
                     main.post {
+                        if (!currentScreen()) return@post
                         progress.visibility = View.GONE; v.isEnabled = true
+                        previousReportButton?.isEnabled = true
                         if (e.status == 401) { api.signOut(); showAuth("login") } else status.text = e.message
                     }
                 } catch (e: Exception) {
-                    main.post { progress.visibility = View.GONE; v.isEnabled = true; status.text = "Scan failed: ${e.message}" }
+                    main.post {
+                        if (currentScreen()) {
+                            progress.visibility = View.GONE; v.isEnabled = true
+                            previousReportButton?.isEnabled = true
+                            status.text = "Scan failed: ${e.message}"
+                        }
+                    }
                 }
             }
         }
+        if (reportNavigation.latest != null) previousReportButton = secondary("View last scan report") {
+            val session = api.session
+            val enrollment = api.enrollment
+            if (reportNavigation.reconcile(session, enrollment)) {
+                reportNavigation.latest?.let { showResult(it, session, enrollment) }
+            } else showHome()
+        }
+        secondary("Check a file privately") { chooseLocalFile() }
+        if (api.enrollment == null) secondary("Private installed-app check") { startActivity(Intent(this, LocalAvActivity::class.java)) }
+        if (api.session != null && api.enrollment == null) {
+            secondary("Open map · Start private GPS") { startActivity(Intent(this, OwnLocationActivity::class.java)) }
+            text("Your own location only; nothing is shared or uploaded.", 13f, cDim)
+        }
+        if (api.session != null && api.enrollment == null) secondary("Family safety") { openFamily() }
+        if (api.session != null && api.enrollment == null) secondary("Manage my scan history on web") { open("/#history") }
         secondary("Sign out") { api.signOut(); showAuth() }
         if (api.enrollment == null) secondary("Delete my account and data") { open("/spyshield-delete-account") }
         secondary("Privacy policy") { open("/spyshield-privacy") }
         footer()
     }
 
-    private fun showResult(r: JSONObject) {
-        root.removeAllViews()
+    private fun showResult(r: JSONObject, session: String?, enrollment: String?) {
+        if (session == null && enrollment == null || api.session != session || api.enrollment != enrollment) {
+            reportNavigation.clear()
+            return showHome()
+        }
+        reportNavigation.show(r, session, enrollment)
+        resetScreen(report = true)
         val verdict = r.optString("verdict")
         val (title, colour) = when (verdict) {
             "compromised" -> "Spyware found on this phone" to "#EF4444"
@@ -193,6 +383,19 @@ class MainActivity : Activity() {
             }
         }
         val findings = r.optJSONArray("findings")
+        val strongKnownIndicator = (0 until (findings?.length() ?: 0)).any { i ->
+            val f = findings!!.getJSONObject(i)
+            ContainmentGuidance.strongKnownIndicator(f.optString("kind"), f.optString("severity"), f.optString("confidence"), f.optString("category"))
+        }
+        if (verdict == "compromised" && strongKnownIndicator) {
+            card(cBorder) {
+                text("Optional owner-directed containment", 16f, cText, bold = true, into = it)
+                text(ContainmentGuidance.TEXT, 14f, cDim, into = it)
+            }
+            secondary("Open Android connectivity settings") {
+                runCatching { startActivity(Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS)) }
+            }
+        }
         for (i in 0 until (findings?.length() ?: 0)) {
             val f = findings!!.getJSONObject(i)
             val sev = f.optString("severity")
@@ -207,7 +410,7 @@ class MainActivity : Activity() {
         if (id.isNotEmpty() && api.enrollment == null) {
             primary("Open full report") { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("${BuildConfig.BASE_URL}/#result/$id"))) }
         }
-        secondary("Scan again") { showHome() }
+        secondary("Back to scan screen") { leaveReport() }
         footer()
     }
 

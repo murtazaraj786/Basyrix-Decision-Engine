@@ -14,10 +14,11 @@ const PAGES: [string, string][] = [
   ["spyshield.html", "Basyrix Shield"],
   ["spyshield-godseye.html", "Basyrix Shield"],
   ["labs.html", "Labs"],
+  ["code.html", "Code"],
   ["marketplace.html", "Community marketplace"],
   ["connectors.html", "Connections"],
 ];
-const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Labs", "Response Atlas", "Community marketplace", "Connections"];
+const APPS = ["Business Operations", "SecOps", "Decision Engine", "Hyper-Automation", "Council", "Mail", "Basyrix Shield", "Attack map", "Code", "Labs", "Response Atlas", "Community marketplace", "Connections"];
 
 const selectedPages: string[] | null = JSON.parse(process.env.APP_MENU_PAGES || "null");
 
@@ -25,8 +26,8 @@ for (const [file, current] of PAGES) {
   if (selectedPages && !selectedPages.includes(file)) continue;
   for (const width of [1440, 390]) {
     test(`${file} at ${width}px: the app menu opens, lists every app and marks ${current}`, async ({ page }) => {
-      // This tests navigation. Avoid starting a third-party WebGL renderer in headless Chromium.
-      if (file === "spyshield-godseye.html") await page.route("https://unpkg.com/maplibre-gl@*/**", (route) => route.abort());
+      // This tests navigation. Avoid starting a WebGL renderer in headless Chromium.
+      if (file === "spyshield-godseye.html") await page.route("**/vendor/maplibre-gl-*/**", (route) => route.abort());
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/" + file);
       // God's Eye shows a sign-in gate over the page when signed out; the gate carries its own button.

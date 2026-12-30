@@ -158,8 +158,8 @@ async function stubAutomation(page) {
 }
 
 const MEMBERS = [
-  { id: "m1", provider: "workers_ai", model: "@cf/nvidia/nemotron-3-120b-a12b" },
-  { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3-30b-a3b-fp8" },
+  { id: "m1", provider: "workers_ai", model: "@cf/ibm-granite/granite-4.0-h-micro" },
+  { id: "m2", provider: "workers_ai", model: "@cf/qwen/qwen3.8-27b" },
   { id: "m3", provider: "workers_ai", model: "@cf/meta/llama-4-scout-17b-16e-instruct" },
 ];
 async function stubCouncil(page) {
@@ -171,13 +171,13 @@ async function stubCouncil(page) {
     return r.fulfill({ json: {
       session_id: "cs-41b2", consensus_score: 0.86, verification_score: 0.91,
       responses: [
-        { member_id: "nemotron-3-120b", label: "A", answer: "Isolate fin-ws-114 now and revoke the session token.", rationale: "Beacon interval of 60s ±2s to infrastructure listed by two feeds; no business owner for the domain." },
-        { member_id: "qwen3-30b", label: "B", answer: "Isolate, then image the disk before reboot.", rationale: "Process tree shows rundll32 spawned from Excel; matches the Cobalt Strike loader pattern." },
+        { member_id: "granite-4-micro", label: "A", answer: "Isolate fin-ws-114 now and revoke the session token.", rationale: "Beacon interval of 60s ±2s to infrastructure listed by two feeds; no business owner for the domain." },
+        { member_id: "qwen3.8-27b", label: "B", answer: "Isolate, then image the disk before reboot.", rationale: "Process tree shows rundll32 spawned from Excel; matches the Cobalt Strike loader pattern." },
         { member_id: "llama-4-scout", label: "C", answer: "Contain. False positive is unlikely.", rationale: "Domain registered 3 days ago, TLS cert self-signed, no prior traffic from this tenant." },
       ],
-      rankings: [{ ranker_id: "nemotron-3-120b", ranked_labels: ["B", "A", "C"] }, { ranker_id: "qwen3-30b", ranked_labels: ["B", "C", "A"] }, { ranker_id: "llama-4-scout", ranked_labels: ["A", "B", "C"] }],
+      rankings: [{ ranker_id: "granite-4-micro", ranked_labels: ["B", "A", "C"] }, { ranker_id: "qwen3.8-27b", ranked_labels: ["B", "C", "A"] }, { ranker_id: "llama-4-scout", ranked_labels: ["A", "B", "C"] }],
       synthesis: { chairman_id: "gemma-4-26b", final_answer: "Isolate fin-ws-114, revoke its tokens, and capture a disk image before any reboot.", rationale: "All three members agree on containment; B adds evidence preservation, which ranked highest." },
-      verifications: [{ member_id: "nemotron-3-120b", verified: true, rationale: "Synthesis matches the evidence." }, { member_id: "qwen3-30b", verified: true, rationale: "No unsupported claims." }, { member_id: "llama-4-scout", verified: true, rationale: "Consistent with the ranked answers." }],
+      verifications: [{ member_id: "granite-4-micro", verified: true, rationale: "Synthesis matches the evidence." }, { member_id: "qwen3.8-27b", verified: true, rationale: "No unsupported claims." }, { member_id: "llama-4-scout", verified: true, rationale: "Consistent with the ranked answers." }],
       gate_decision: { result: "allow", reason: "consensus 0.86 and verification 0.91 both clear 0.7", fail_closed: false },
     } });
   });

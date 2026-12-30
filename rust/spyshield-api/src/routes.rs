@@ -21,7 +21,7 @@ use crate::malware::{malware_stats, match_malware, refresh_malware_feeds};
 use crate::ops::{godseye, refresh_feeds, retrohunt};
 use crate::outbound::{check_secops_link, send_to_secops, send_webhook, valid_webhook_url};
 use crate::store::{
-    allow, create_enrollment, delete_scan, delete_subject_data, enrollment_by_code, enrollment_by_id, get_scan, list_alerts,
+    allow, create_enrollment, delete_owned_scans, delete_subject_data, enrollment_by_code, enrollment_by_id, get_scan, list_alerts,
     list_enrollments, list_scans, mark_alert_read, record_delivery, revoke_enrollment, save_scan, sha256_hex, Enrollment, NewScan,
     ScanRecord, Scope,
 };
@@ -51,6 +51,8 @@ pub enum Service {
 pub trait Body {
     /// `request.text()`.
     async fn text(&mut self) -> Result<String, Fault>;
+    /// Read at most the given number of bytes before parsing; None is too large.
+    async fn bounded_text(&mut self, max: usize) -> Result<Option<String>, Fault>;
 }
 
 pub struct Request<'a> {
@@ -192,14 +194,24 @@ pub async fn handle<H: Host, B: Body>(h: &H, service: Service, request: &Request
         return served;
     }
     let mut after = Vec::new();
-    let mut served = match route(h, service, request, &path, body, &mut after).await {
+    // Only add headers if the request reached Family's own middleware. Account-auth
+    // rejections happen before it in the TypeScript Worker.
+    let mut family_gate = false;
+    let mut served = match route(h, service, request, &path, body, &mut after, &mut family_gate).await {
         Ok(reply) => Served::of(reply),
         Err(fault) => Served { fault: Some(fault), ..Served::of(Reply::internal_error()) },
     };
     served.after = after;
+    if path == "/spyshield/security/location-readiness" {
+        served.headers.push(("cache-control", "private, no-store".to_owned()));
+    }
     if let Some(origin) = allowed {
         served.headers.push(("access-control-allow-origin", origin));
         served.headers.push(("vary", "Origin".to_owned()));
+    }
+    if family_gate {
+        served.headers.push(("cache-control", "no-store".to_owned()));
+        served.headers.push(("x-content-type-options", "nosniff".to_owned()));
     }
     served
 }
@@ -245,6 +257,7 @@ async fn route<H: Host, B: Body>(
     path: &str,
     body: &mut B,
     after: &mut Vec<After>,
+    family_gate: &mut bool,
 ) -> Result<Reply, Fault> {
     let js = h.js();
     let method = request.method;
@@ -311,6 +324,7 @@ async fn route<H: Host, B: Body>(
 
     // Family Shield: its own gate runs for every path under it, before route matching.
     if let Some(sub) = rest.strip_prefix("/family").filter(|sub| consumer && (sub.is_empty() || sub.starts_with('/'))) {
+        *family_gate = true;
         let parsed =
             if routed == "POST" && auth.as_ref().is_some_and(|auth| auth.kind == Kind::Session) { read_json(body, js).await } else { None };
         let call = family::Call {
@@ -319,11 +333,17 @@ async fn route<H: Host, B: Body>(
             auth: auth.as_ref(),
             body: parsed.filter(|value| matches!(value, Val::Obj(_))).unwrap_or_else(|| Val::Obj(Vec::new())),
             limit: query(js, request.url, "limit"),
+            view: query(js, request.url, "view"),
+            origin: header("origin"),
+            fetch_site: header("sec-fetch-site"),
         };
         return family::serve(h, &call).await;
     }
     let Some(auth) = auth else { return Ok(Reply::not_found()) };
-    if rest == "/devices" || rest.starts_with("/devices/") || matches!(rest, "/security/policy" | "/security/overview") {
+    if rest == "/devices"
+        || rest.starts_with("/devices/")
+        || matches!(rest, "/security/policy" | "/security/overview" | "/security/location-readiness")
+    {
         return crate::endpoint::account(h, &auth, request, rest, body).await;
     }
     let plan = plan_for(&auth.roles);
@@ -401,6 +421,15 @@ async fn route<H: Host, B: Body>(
                     ("score", scan.score.clone()),
                     ("families", families),
                     ("retro_at", scan.retro_at.clone()),
+                    (
+                        "deletable",
+                        Val::Bool(
+                            auth.kind == Kind::Session
+                                && scan.tenant_id == auth.tenant_id
+                                && scan.subject == auth.subject
+                                && scan.enrollment_id.is_none(),
+                        ),
+                    ),
                 ])
             });
             json(200, &Val::Arr(list.collect()))
@@ -411,12 +440,69 @@ async fn route<H: Host, B: Body>(
             None => detail(404, "scan not found"),
         },
 
-        ("DELETE", ["scans", id]) if consumer => {
-            if delete_scan(h, &param(id), &scope).await? {
-                json(200, &obj([("deleted", Val::Bool(true))]))
-            } else {
-                detail(404, "scan not found")
+        ("POST", ["scans", "delete"]) | ("DELETE", ["scans", _]) if consumer => {
+            let header = request.header;
+            if auth.kind != Kind::Session
+                || header("cookie").is_none()
+                || header("authorization").is_some()
+                || header("x-api-key").is_some()
+                || header("x-spyshield-enrollment").is_some()
+            {
+                return detail(401, "personal Shield session and same-origin request required");
             }
+            if header("origin").as_deref() != Some("https://spyshield.basyrix.com")
+                || header("sec-fetch-site").is_some_and(|site| site != "same-origin")
+            {
+                return detail(403, "personal Shield session and same-origin request required");
+            }
+            let valid =
+                |id: &str| !id.is_empty() && id.len() <= 128 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-');
+            if routed == "DELETE" {
+                let id = param(segments[1]);
+                if !valid(&id) {
+                    return detail(404, "scan not found");
+                }
+                return if delete_owned_scans(h, &auth.tenant_id, &auth.subject, Some(&[id])).await? == 1 {
+                    json(200, &obj([("deleted", Val::Bool(true))]))
+                } else {
+                    detail(404, "scan not found")
+                };
+            }
+            if header("content-length").and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| n > 32000) {
+                return detail(413, "too many scans");
+            }
+            let data = match body.bounded_text(32000).await {
+                Ok(Some(text)) => js.json_parse(&text).ok().and_then(|raw| Val::parse(raw.as_str())).unwrap_or(Val::Null),
+                Ok(None) => return detail(413, "too many scans"),
+                Err(_) => return detail(400, "invalid selection"),
+            };
+            let Val::Obj(ref fields) = data else {
+                return detail(400, "invalid selection");
+            };
+            if fields.len() != 2 || data.get("confirm") != Some(&Val::Bool(true)) {
+                return detail(400, "invalid selection");
+            }
+            let ids = if data.get("all") == Some(&Val::Bool(true)) {
+                None
+            } else if let Some(Val::Arr(values)) = data.get("ids") {
+                let ids: Vec<String> = values.iter().filter_map(Val::as_str).map(str::to_owned).collect();
+                if ids.is_empty()
+                    || ids.len() > 200
+                    || ids.len() != values.len()
+                    || ids.iter().any(|x| !valid(x))
+                    || ids.iter().collect::<std::collections::HashSet<_>>().len() != ids.len()
+                {
+                    return detail(400, "invalid selection");
+                }
+                Some(ids)
+            } else {
+                return detail(400, "invalid selection");
+            };
+            let deleted = delete_owned_scans(h, &auth.tenant_id, &auth.subject, ids.as_deref()).await?;
+            if ids.as_ref().is_some_and(|ids| deleted != ids.len() as i64) {
+                return detail(404, "selection unavailable; refresh history");
+            }
+            json(200, &obj([("deleted", Val::Num(deleted.to_string()))]))
         }
 
         // Deletes all of the caller's Basyrix Shield data. The web and Android apps call this,

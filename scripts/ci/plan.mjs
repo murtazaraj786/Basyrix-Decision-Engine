@@ -2,22 +2,24 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const services = ['auth-api', 'mail-api', 'secops-api', 'dataops-api', 'govops-api', 'aiops-api', 'finops-api', 'council-api', 'automations-api', 'operate-api', 'threatops-api', 'spyshield-api', 'spyshield-business-api'];
-export const apps = ['auto', 'council', 'secops', 'deceng', 'atlas', 'mail', 'spyshield', 'operate', 'labs', 'godseye'];
-const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 'operate-api'];
+export const services = ['auth-api', 'mail-api', 'secops-api', 'dataops-api', 'govops-api', 'aiops-api', 'finops-api', 'council-api', 'automations-api', 'operate-api', 'code-api', 'threatops-api', 'spyshield-api', 'spyshield-business-api'];
+export const apps = ['auto', 'council', 'secops', 'deceng', 'atlas', 'mail', 'spyshield', 'operate', 'code', 'labs', 'godseye'];
+export const activeApis = ['secops-api', 'council-api', 'automations-api', 'mail-api', 'operate-api', 'code-api'];
 const pages = {
   auto: /^app\/automation\.html$/,
   council: /^app\/council\.html$/,
-  secops: /^app\/(?:(?:monitor|secops-search|marketplace|connectors)\.html|basyrix-hub\.mjs)$/,
+  secops: /^app\/(?:(?:monitor|secops-search|marketplace|connectors)\.html|basyrix-hub\.mjs|vendor\/.*)$/,
   deceng: /^app\/fabric\.html$/,
   mail: /^app\/(?:mail(?:-admin)?\.html|secure\.html|mail-crypto\.js)$/,
-  spyshield: /^app\/(?:spyshield[^/]*|spyshield-web\/.*|downloads\/.*)$/,
+  spyshield: /^app\/(?:spyshield[^/]*|spyshield-web\/.*|downloads\/.*|vendor\/.*)$/,
   operate: /^app\/operate\.html$/,
+  code: /^app\/code\.html$/,
   labs: /^app\/labs\.html$/,
 };
 const pageSuites = {
-  'app-menu': /^(?:app\/(?:automation|connectors|council|fabric|labs|mail(?:-admin)?|marketplace|monitor|operate|spyshield(?:-godseye)?)\.html|design\/app-menu\/)/,
+  'app-menu': /^(?:app\/(?:automation|code|connectors|council|fabric|labs|mail(?:-admin)?|marketplace|monitor|operate|spyshield(?:-godseye)?)\.html|design\/app-menu\/)/,
   automation: /^app\/automation\.html$/,
+  code: /^app\/code\.html$/,
   'connector-settings': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
   council: /^app\/council\.html$/,
   fabric: /^app\/(?:fabric|index)\.html$/,
@@ -28,12 +30,12 @@ const pageSuites = {
   login: /^app\/login\.html$/,
   mail: /^app\/(?:mail\.html|secure\.html|mail-crypto\.js)$/,
   'mail-admin': /^app\/mail-admin\.html$/,
-  monitor: /^app\/(?:monitor\.html|basemap\/)/,
+  monitor: /^app\/(?:monitor\.html|basemap\/|vendor\/)/,
   'monitor-cspm': /^app\/monitor\.html$/,
   'settings-delete': /^(?:frontends\/(?:secops\/src|shared)\/|services\/shared\/auth\/permissions\.ts$)/,
   spyshield: /^app\/spyshield\.html$/,
   'spyshield-protection': /^app\/(?:spyshield-protection\.html|spyshield\.html)$/,
-  'spyshield-godseye': /^app\/(?:spyshield-godseye\.html|spyshield-web\/|basemap\/)/,
+  'spyshield-godseye': /^app\/(?:spyshield-godseye\.html|spyshield-web\/|basemap\/|vendor\/)/,
   walk: /^app\/walk\.html$/,
 };
 

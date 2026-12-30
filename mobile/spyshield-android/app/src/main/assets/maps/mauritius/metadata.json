@@ -1,0 +1,16 @@
+{
+  "format": "BRM1",
+  "source": "https://download.geofabrik.de/africa/mauritius-latest.osm.pbf",
+  "source_sha256": "549dbfc434c91b61ef2c3f4df608d941e8227a0933c9804320fb5a4088a87b7d",
+  "source_replication_timestamp": "2026-12-23T21:21:27Z",
+  "attribution": "© OpenStreetMap contributors",
+  "license": "ODbL 1.0",
+  "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+  "copyright_url": "https://www.openstreetmap.org/copyright",
+  "coverage": "Whole Mauritius Geofabrik country extract; road classes and coastlines only",
+  "line_count": 42292,
+  "skipped_invalid": 0,
+  "compressed_sha256": "1e664e4652a64e8d79e0b928a76821ddce673f41b31d87d20b184d87961251f5",
+  "compressed_bytes": 936860,
+  "asset": "roads.brm.gz"
+}

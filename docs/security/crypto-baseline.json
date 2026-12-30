@@ -1,5 +1,15 @@
 [
   {
+    "path": ".github/workflows/release-android.yml",
+    "rule": "native-crypto",
+    "fingerprint": "581c03bd441d22bcbacf5a1f014844cb591a7d0621b76a4f3f59dd89b63a038b"
+  },
+  {
+    "path": "agents/shield-desktop/src/browser_setup.rs",
+    "rule": "random",
+    "fingerprint": "0c4e5ba98b8ecca9cbb2d046186352ae6108af3a3830cb28085d5011aea25a41"
+  },
+  {
     "path": "agents/shield-desktop/src/lib.rs",
     "rule": "random",
     "fingerprint": "f37c2a358c31fe60a863a6b9fb280d91cec88ee25785ae552327f16f03178ed0"
@@ -25,9 +35,14 @@
     "fingerprint": "547716c377ae40bb750238da8401b017d10a390bd9272c868bb90d0e4ad5c51a"
   },
   {
+    "path": "app/code.html",
+    "rule": "transport",
+    "fingerprint": "76216a944ee9a07e7ee22f4ce86c6f06c2af89b02d1ab42a588f292022f1d0bf"
+  },
+  {
     "path": "app/connectors.html",
     "rule": "transport",
-    "fingerprint": "132a8fa9627e708050a49240580769f5380d8582223ae917a9e5f0d0b2775f66"
+    "fingerprint": "5612848bd89cd71f9680bef0fe05050a87a6e37ee260ccf0e7b132d1107912a5"
   },
   {
     "path": "app/council.html",
@@ -162,7 +177,7 @@
   {
     "path": "app/spyshield.html",
     "rule": "transport",
-    "fingerprint": "1a1c66d7df4f9171fc2d8a2b4e636c3284082f18c9fd85b5989ed0922aed7f3f"
+    "fingerprint": "1b2f8d383248cbf8e9cf9c908ff0c8048e7a433dca493f5263cf399eb3cfa0bf"
   },
   {
     "path": "design/app-menu/app-menu.html",
@@ -205,9 +220,14 @@
     "fingerprint": "74c054d6979c747b3c78e762e10fe87e973987c77ef30196da3ea6150f7df338"
   },
   {
+    "path": "frontends/spyshield/prepare-own-location-map.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "35ac37f7afc4f59118ef9b17e50f042beb54c1fe585b49e0c6ebffcbbf6c9e66"
+  },
+  {
     "path": "frontends/spyshield/src/index.js",
     "rule": "transport",
-    "fingerprint": "ef594efb84e5bccbb4b9380633b8072d0e4c06b687f82b9974364c7c313c899d"
+    "fingerprint": "6d04a9726a5cebe24d9bed88ca7db84de2d486e63c59d93147ab292ba110e479"
   },
   {
     "path": "marketing/app/public-community.tsx",
@@ -232,7 +252,7 @@
   {
     "path": "marketing/worker/index.ts",
     "rule": "transport",
-    "fingerprint": "4f0896a4a7ed7d4ed3b54249154124b3d4642e0a4c02a58161c51875984cf78b"
+    "fingerprint": "42ad50b30b2e0b2eab90cf5c730d2413eb820e19a099689ac77065b4cd7ca7f0"
   },
   {
     "path": "marketing/worker/media.ts",
@@ -243,6 +263,16 @@
     "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/Collector.kt",
     "rule": "native-crypto",
     "fingerprint": "8b7fd0664f9d725e5719ed23267def27a7d89ba36949ecd35bd5dbb3d193058b"
+  },
+  {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/LocalFileScan.kt",
+    "rule": "native-crypto",
+    "fingerprint": "eed97af7a86cfd44ccf48b69cfb9f5ac9632b4618f594112c7aa2545019acad8"
+  },
+  {
+    "path": "mobile/spyshield-android/app/src/main/java/com/basyrix/spyshield/OfflineRoadPack.kt",
+    "rule": "native-crypto",
+    "fingerprint": "4e2b806954d5c4ae9432a437405d2e3857c98fc4506ca514131cc95db97ea844"
   },
   {
     "path": "rust/automations-api/src/lib.rs",
@@ -400,6 +430,11 @@
     "fingerprint": "b473970173ad312a6b448c18280eeac67cadf31fc5ed1f06ec740a84cfd2df2d"
   },
   {
+    "path": "scripts/ci/eu-only.mjs",
+    "rule": "transport",
+    "fingerprint": "1501111bc896b9ac26b7cb9828cd40c4495ebfc9c716a447d226672760bb81b1"
+  },
+  {
     "path": "scripts/cloudflare-auth-audit.mjs",
     "rule": "native-crypto",
     "fingerprint": "6569c3b41d16e492ce57ae8aa60e82abd9b43998e096fbcb6a40bc4027c6bca9"
@@ -428,6 +463,16 @@
     "path": "scripts/generate-mldsa-keys.mjs",
     "rule": "webcrypto",
     "fingerprint": "89bb3fff39b17f60c97119a8ff80bdbefe41b6b6189d64fc5ed26617aa430f53"
+  },
+  {
+    "path": "scripts/move-to-eu.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "92ca6b66c1d165dced0bd0011d13f144671bbec55a418097995aace031d5f248"
+  },
+  {
+    "path": "scripts/move-to-eu.mjs",
+    "rule": "transport",
+    "fingerprint": "e6ae39f53d0ed17e1e8cc166f037d7d8e06af480429d64c36234f7b0bcd0df09"
   },
   {
     "path": "scripts/probe-outbound-pqc.mjs",
@@ -463,6 +508,11 @@
     "path": "scripts/stage-production-mldsa.mjs",
     "rule": "webcrypto",
     "fingerprint": "d3654277d31aa1398ed86ebc07c90d6d9225794dfb660ea6637316c4e9e191e8"
+  },
+  {
+    "path": "scripts/vendor-map-libs.mjs",
+    "rule": "native-crypto",
+    "fingerprint": "b597835ee482c064a6bc4130c79db6b0722c6b5a4173393881b2940455f23777"
   },
   {
     "path": "scripts/verify-live-labs.mjs",
@@ -588,6 +638,76 @@
     "path": "services/automations-api/src/store.ts",
     "rule": "random",
     "fingerprint": "edd177eaa94d358896a158d4398f1cbd3288ba7c6a352117d12fbbae554d0ecd"
+  },
+  {
+    "path": "services/code-api/src/egress.ts",
+    "rule": "transport",
+    "fingerprint": "abf698f908dfa96f8e4785db3f77967561c29eefab4224a65254008bcabefb6b"
+  },
+  {
+    "path": "services/code-api/src/env.ts",
+    "rule": "platform-storage",
+    "fingerprint": "5ea77b365d3821c4cfa69a23a1c45c1c72423875ce2a2d2b1a05c248780ac9bf"
+  },
+  {
+    "path": "services/code-api/src/env.ts",
+    "rule": "transport",
+    "fingerprint": "68c02dadb8cc9f3ae3e9f1f5a50ce9b000fd4728d8d08d58f363068182c4ab07"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "classical-public-key",
+    "fingerprint": "2e94a9e152c6cfb8154c7a09c16737c51cf7b338386985e92f229ccf72320129"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "transport",
+    "fingerprint": "4e35ea01bf71624cf367698a8fa1a732fee63301c01a7e6f4b5b2b31ed0edb9b"
+  },
+  {
+    "path": "services/code-api/src/github.ts",
+    "rule": "webcrypto",
+    "fingerprint": "256757aa89961fbbdf8b3f9b03e0b6b64f7d6d8171b6ecea6b531f230d0017fc"
+  },
+  {
+    "path": "services/code-api/src/index.ts",
+    "rule": "random",
+    "fingerprint": "304cab04f41d2f7390fb3f4ad37798b812d88b7e04b1b5e4de00e317737b7c5d"
+  },
+  {
+    "path": "services/code-api/src/index.ts",
+    "rule": "transport",
+    "fingerprint": "3b35b719c7335f95839308efd2530b3c8b4700d2472bac20a8711a32b5e8cadc"
+  },
+  {
+    "path": "services/code-api/src/sandbox.ts",
+    "rule": "transport",
+    "fingerprint": "1f7ec18576ecca3705a819beda3d7d88196820c5d13409db4453db9d938099e7"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "platform-storage",
+    "fingerprint": "626503ccf23df265f4cc99fc01d65a89b1adf85d3a02095f9ad8aa4dad096425"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "random",
+    "fingerprint": "0eabf6e3d943c149a866e3dea51feaea71f60e449a07e9d03b73410637b30775"
+  },
+  {
+    "path": "services/code-api/src/store.ts",
+    "rule": "webcrypto",
+    "fingerprint": "073cdff297a93426beed55fb3205c4fb53603e464eef47068e9994e104f80b94"
+  },
+  {
+    "path": "services/code-api/src/vault.ts",
+    "rule": "random",
+    "fingerprint": "81fecbbd8529bd919930f3592c76b7c80cf55fa086f6409441108b0a603addb1"
+  },
+  {
+    "path": "services/code-api/src/vault.ts",
+    "rule": "webcrypto",
+    "fingerprint": "d70b8e753d02cb67edff21e6d9e5c57e60b935af191b8557de2fd315f6c5105e"
   },
   {
     "path": "services/contract-tests/automations/run.mjs",
@@ -1127,7 +1247,7 @@
   {
     "path": "services/shared/auth/session-token.ts",
     "rule": "platform-storage",
-    "fingerprint": "474cdbc834dd72b48b9460468cae2b8d6b90ac5a2d07c686f4cbcff8cc493039"
+    "fingerprint": "31f93e21516eec40f5374e21ad7e31d11485bd324f69c4ada5a2615ff7996345"
   },
   {
     "path": "services/shared/auth/session-token.ts",
@@ -1152,7 +1272,7 @@
   {
     "path": "services/shared/auth/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "e4d71329960d1bc2fa3563b18a89b73ea6cb9190996dc4f2d1ca67118774e992"
+    "fingerprint": "bac30f1101c13e2cb7eaf61eb26a6b0636009fa9233f063dadb54771ab7854ce"
   },
   {
     "path": "services/shared/auth/store.ts",
@@ -1182,7 +1302,7 @@
   {
     "path": "services/spyshield-api/src/family.ts",
     "rule": "platform-storage",
-    "fingerprint": "62b07e2d8518efbd6d67bc0e709279b69f1114afed6d2a66936820e474b5f56d"
+    "fingerprint": "0984c4e8a64f959a2d7f2c798432456957156f69b77604dfe5f24f1b59bc6e5c"
   },
   {
     "path": "services/spyshield-api/src/family.ts",
@@ -1212,7 +1332,7 @@
   {
     "path": "services/spyshield-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "e4544b0b743141a0551d5d25c07b201077e233dbbf68ae498ad1fe4be4b461f5"
+    "fingerprint": "5409e7cc737588e891fffe2abe5157ae28ba622e136ff755c29ef68e79298f85"
   },
   {
     "path": "services/spyshield-api/src/store.ts",
