@@ -4,6 +4,8 @@ name: Rotate ML-DSA session keys
 # See docs/key-rotation.md. No phase prints or stores a key: the issuer private key is generated in
 # the job, masked, written straight to Cloudflare and never uploaded. The checkpoint holds public values.
 #
+#   preflight read-only check of the Cloudflare token and the rotation state; run it before the first stage.
+#             Optionally writes and removes a throwaway secret on one Worker to prove write access.
 #   stage     additive and safe: new public key on every consumer, new private key on auth-api.
 #             Also runs on a quarterly schedule. It refuses (red run) if a rotation is already in progress.
 #   activate  flips signing to the staged slot. Run after stage, once every Worker is redeployed.
@@ -13,15 +15,19 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: stage, activate or retire
+        description: preflight, stage, activate or retire
         type: choice
-        options: [stage, activate, retire]
+        options: [preflight, stage, activate, retire]
         required: true
       slot:
         description: "activate: the slot that becomes the signer. retire: the slot being deleted. Ignored for stage."
         type: choice
         options: ["-", A, B]
         default: "-"
+      probe_write:
+        description: "preflight only: write and remove a throwaway secret on council-api to prove the token can write (redeploys it twice, code unchanged)"
+        type: boolean
+        default: false
       confirm:
         description: Type "rotate production keys" to run (not needed for stage)
         required: false
@@ -41,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check inputs
-        if: github.event_name == 'workflow_dispatch' && inputs.phase != 'stage'
+        if: github.event_name == 'workflow_dispatch' && inputs.phase != 'stage' && inputs.phase != 'preflight'
         run: |
           [ "${{ inputs.confirm }}" = "rotate production keys" ] || { echo "Type the confirmation phrase to run ${{ inputs.phase }}."; exit 1; }
           [ "${{ inputs.slot }}" = "A" ] || [ "${{ inputs.slot }}" = "B" ] || { echo "Choose slot A or B for ${{ inputs.phase }}."; exit 1; }
@@ -59,6 +65,7 @@ jobs:
           PRODUCTION_MLDSA_ROTATE: 'true'
           PHASE: ${{ github.event_name == 'schedule' && 'stage' || inputs.phase }}
           SLOT: ${{ inputs.slot }}
+          PROBE_WRITE: ${{ inputs.phase == 'preflight' && inputs.probe_write || 'false' }}
         run: node scripts/rotate-mldsa.mjs "$PHASE" "$SLOT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
