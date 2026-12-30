@@ -52,7 +52,8 @@ import {
 import type { DetectionResult, Plan } from "./types";
 import { parseSubmission } from "./validate";
 import { rateLimit } from "../../shared/rate-limit";
-import { inputGuard } from "../../shared/validate";
+import { inputGuard, readJson } from "../../shared/validate";
+import { CHECK_LINK } from "./schemas";
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 app.use("*", rateLimit());
@@ -103,7 +104,9 @@ app.post("/spyshield/public/check-link", async (c) => {
   if (!(await allow(c.env.SPYSHIELD_DB, `link:${await clientKey(c)}`, LINK_CHECKS_PER_HOUR, 3600))) {
     return c.json({ detail: "too many checks, try again later" }, 429);
   }
-  const body = (await c.req.json().catch(() => ({}))) as { url?: unknown; text?: unknown };
+  const parsed = await readJson<{ url?: unknown; text?: unknown }>(c, CHECK_LINK, { lenient: true });
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   const text = [body.url, body.text].filter((x): x is string => typeof x === "string").join(" ").slice(0, 10_000);
   const urls = [...new Set(text.match(URL_RE) ?? [])].slice(0, 50);
   if (!urls.length) return c.json({ detail: "no link found in the text" }, 400);

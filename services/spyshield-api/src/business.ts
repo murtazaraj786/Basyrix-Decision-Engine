@@ -6,6 +6,8 @@
  * today; services/spyshield-business-api mounts the same routes and is the Worker to route
  * /spyshield/enrollments and /spyshield/godseye to once its secrets are in place (docs/shield-split.md).
  */
+import { readJson } from "../../shared/validate";
+import { ENROLLMENT } from "./schemas";
 import { Hono } from "hono";
 import { detect } from "./detect";
 import { loadIndex } from "./iocs";
@@ -75,7 +77,9 @@ business.get("/spyshield/enrollments", async (c) => {
 
 business.post("/spyshield/enrollments", async (c) => {
   if (!requireEnterprise(c.get("plan"))) return c.json({ detail: "fleet enrollment is part of Basyrix Shield for business" }, 403);
-  const body = (await c.req.json().catch(() => ({}))) as { label?: unknown; webhook_url?: unknown; forward_secops?: unknown };
+  const parsed = await readJson<{ label?: unknown; webhook_url?: unknown; forward_secops?: unknown }>(c, ENROLLMENT);
+  if (!parsed.ok) return parsed.response;
+  const body = parsed.value;
   if (typeof body.label !== "string" || !body.label.trim() || body.label.length > 128) return c.json({ detail: "label is required (max 128 chars)" }, 400);
   let webhook: string | null = null;
   if (body.webhook_url !== undefined && body.webhook_url !== null && body.webhook_url !== "") {

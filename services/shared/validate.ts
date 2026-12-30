@@ -7,14 +7,14 @@
  * What this stops, and what it does not:
  *   - Stops: oversized bodies, malformed JSON, prototype-pollution keys, NUL and control characters,
  *     bidi-override spoofing, lone surrogates (which break D1 binds), wrong types reaching an engine,
- *     unbounded arrays and objects, and path or query strings with encoded traversal or NUL.
+ *     unbounded arrays and objects, and path or query strings with NUL, control characters or encoded-slash traversal (plain and %2e dot segments are already resolved by the URL parser before any code sees them).
  *   - Does not replace parameterised SQL (already used everywhere) or output encoding at the page.
  *     A schema cannot tell a legitimate `<script>` in a note from an attack, so free text is stored as
  *     text and escaped where it is rendered. Every string is bounded and cleaned; none is "sanitised"
  *     by deleting characters, which would silently change what the user wrote.
  */
 export type Spec =
-  | { t: "string"; max: number; min?: number; pattern?: RegExp; multiline?: boolean; required?: boolean }
+  | { t: "string"; max: number; min?: number; pattern?: RegExp; multiline?: boolean; lenient?: boolean; required?: boolean }
   | { t: "number"; min?: number; max?: number; int?: boolean; required?: boolean }
   | { t: "boolean"; required?: boolean }
   | { t: "enum"; values: readonly string[]; required?: boolean }
@@ -26,11 +26,15 @@ export type Spec =
 
 export const str = (max: number, o: Omit<Extract<Spec, { t: "string" }>, "t" | "max"> = {}): Spec => ({ t: "string", max, ...o });
 export const text = (max: number): Spec => ({ t: "string", max, multiline: true });
+/** Raw log or event text from a feed: bounded and well-formed, but control bytes are data, not an attack. */
+export const logText = (max: number): Spec => ({ t: "string", max, multiline: true, lenient: true });
+export const required = <T extends Spec>(spec: T): T => ({ ...spec, required: true });
 export const num = (o: Omit<Extract<Spec, { t: "number" }>, "t"> = {}): Spec => ({ t: "number", ...o });
 export const bool: Spec = { t: "boolean" };
 export const oneOf = (...values: string[]): Spec => ({ t: "enum", values });
 export const list = (of: Spec, max: number): Spec => ({ t: "array", of, max });
-export const obj = (shape: Record<string, Spec>, o: { strict?: boolean } = {}): Spec => ({ t: "object", shape, ...o });
+export type ObjectSpec = Extract<Spec, { t: "object" }>;
+export const obj = (shape: Record<string, Spec>, o: { strict?: boolean } = {}): ObjectSpec => ({ t: "object", shape, ...o });
 export const rec = (of: Spec, maxKeys: number, keyPattern?: RegExp): Spec => ({ t: "record", of, maxKeys, keyPattern });
 export const json = (maxBytes: number): Spec => ({ t: "json", maxBytes });
 /** Identifiers: ids, slugs, model names, enum-like strings. One line, no spaces. */
@@ -97,7 +101,7 @@ export function problem(spec: Spec, value: unknown, path: string): string | null
   switch (spec.t) {
     case "string": {
       if (typeof value !== "string" || value.length > spec.max || (spec.min !== undefined && value.length < spec.min)) return bad();
-      const why = badString(value, spec.multiline === true);
+      const why = badString(value, spec.multiline === true, spec.lenient === true);
       if (why) return `${path} ${why}`;
       if (spec.pattern && !spec.pattern.test(value)) return `${path} has an unsupported format`;
       return null;
@@ -180,7 +184,7 @@ export function inputGuard(options: { maxBytes?: number; limits?: ReadonlyArray<
     let target: string;
     try { target = `${decodeURIComponent(url.pathname)}?${decodeURIComponent(url.search.slice(1))}`; }
     catch { return bad(400, "the request path or query is not valid"); }
-    if (NUL.test(target) || CONTROL.test(target) || LINE_BREAK.test(target) || /(^|\/)\.\.(\/|$|\?)/.test(target)) return bad(400, "the request path or query is not valid");
+    if (NUL.test(target) || CONTROL.test(target) || LINE_BREAK.test(target) || /(^|[\/\\])\.\.([\/\\]|$|\?)/.test(target)) return bad(400, "the request path or query is not valid");
     if (url.search.length > 8192) return bad(414, "the query string is too long");
     if (!BODY_METHODS.has(c.req.method)) return next();
     const type = (c.req.header("content-type") ?? "").toLowerCase();
@@ -206,7 +210,7 @@ export function inputGuard(options: { maxBytes?: number; limits?: ReadonlyArray<
  * the spec is strict), or a ready 400. An empty body is `{}`, so a handler's own "x is required" still
  * answers; a root that is not an object is refused.
  */
-export async function readJson<T = Record<string, unknown>>(c: ValidateContext, spec: Extract<Spec, { t: "object" }>, options: { lenient?: boolean } = {}): Promise<{ ok: true; value: T } | { ok: false; response: Response }> {
+export async function readJson<T = Record<string, any>>(c: ValidateContext, spec: ObjectSpec, options: { lenient?: boolean } = {}): Promise<{ ok: true; value: T } | { ok: false; response: Response }> {
   const raw = await c.req.text();
   let value: unknown = {};
   if (raw.trim() !== "") {
