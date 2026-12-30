@@ -1,4 +1,4 @@
-import { signMlDsa, verifyMlDsa, type TokenKey } from "./token-keys";
+import { acceptsKid, signMlDsa, verifyMlDsa, type TokenKey } from "./token-keys";
 /**
  * Password hashing (PBKDF2-SHA256 via Web Crypto -- no Node-only crypto, this runs in the Workers
  * runtime), JWT signing/verification (strict ML-DSA-87 profile or pre-cutover HS256 compatibility), and API key generation/hashing. Shared by auth-api (which issues
@@ -266,10 +266,16 @@ function validTokenHeader(encoded: string, typ: "JWT" | "MFA", key: TokenKey): b
     return header !== null && typeof header === "object" && !Array.isArray(header) &&
       header.alg === (typeof key === "string" ? "HS256" : key.algorithm) && header.typ === typ &&
       header.crit === undefined && header.b64 === undefined &&
-      (typeof key === "string" || header.kid === key.kid);
+      (typeof key === "string" || acceptsKid(key, header.kid));
   } catch {
     return false;
   }
+}
+
+/** The kid a (already header-validated) token names. Only used to pick among configured verifiers. */
+function headerKid(encoded: string): string {
+  try { const kid = JSON.parse(new TextDecoder().decode(base64urlDecode(encoded))).kid; return typeof kid === "string" ? kid : ""; }
+  catch { return ""; }
 }
 
 export interface SessionClaims {
@@ -333,7 +339,7 @@ export async function verifySession(token: string, secret: TokenKey): Promise<Se
   const input = new TextEncoder().encode(`${header}.${payload}`);
   const valid = typeof secret === "string"
     ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
-    : await verifyMlDsa(secret, input, signatureBytes);
+    : await verifyMlDsa(secret, input, signatureBytes, headerKid(header));
   if (!valid) return null;
   let claims: SessionClaims;
   try {
@@ -437,7 +443,7 @@ async function verifyMfaToken(token: string, secret: TokenKey, purpose: string):
   const input = new TextEncoder().encode(`${header}.${payload}`);
   const valid = typeof secret === "string"
     ? await crypto.subtle.verify("HMAC", await hmacKey(secret), signatureBytes, input)
-    : await verifyMlDsa(secret, input, signatureBytes);
+    : await verifyMlDsa(secret, input, signatureBytes, headerKid(header));
   if (!valid) return null;
   let claims: { sub?: unknown; purpose?: unknown; exp?: unknown; crd?: unknown };
   try {

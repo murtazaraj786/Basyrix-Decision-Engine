@@ -160,6 +160,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
         working-directory: services/auth-api
       - run: node --test scripts/test/generate-mldsa-keys.test.mjs
+      - run: node --test scripts/test/rotate-mldsa.test.mjs
       - name: Prove native workerd signatures and interoperability
         run: node scripts/prove-mldsa.mjs
       - name: Prove isolated deployed runtime and remove canary
