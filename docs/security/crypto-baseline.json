@@ -1282,7 +1282,7 @@
   {
     "path": "services/shared/auth/token-keys.ts",
     "rule": "webcrypto",
-    "fingerprint": "15f2723b856ed05177b9a124afbda49eb937a6a875560819cb1b615e970abcf9"
+    "fingerprint": "07eee0fb68b43787ef07f3ff8fcaa83b94a3b3b92c23dd23da1f6567cd556692"
   },
   {
     "path": "services/shared/migrate.ts",

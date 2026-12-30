@@ -1,0 +1,68 @@
+name: Rotate ML-DSA session keys
+
+# Three phases, each its own run, so a person sees the state before the next one starts.
+# See docs/key-rotation.md. No phase prints or stores a key: the issuer private key is generated in
+# the job, masked, written straight to Cloudflare and never uploaded. The checkpoint holds public values.
+#
+#   stage     additive and safe: new public key on every consumer, new private key on auth-api.
+#             Also runs on a quarterly schedule. It refuses (red run) if a rotation is already in progress.
+#   activate  flips signing to the staged slot. Run after stage, once every Worker is redeployed.
+#   retire    deletes the old slot. IRREVERSIBLE, and ends sessions signed under it (they last 7 days),
+#             so run it at least 7 days after activate.
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: stage, activate or retire
+        type: choice
+        options: [stage, activate, retire]
+        required: true
+      slot:
+        description: "activate: the slot that becomes the signer. retire: the slot being deleted. Ignored for stage."
+        type: choice
+        options: ["-", A, B]
+        default: "-"
+      confirm:
+        description: Type "rotate production keys" to run (not needed for stage)
+        required: false
+  schedule:
+    - cron: "17 4 1 1,4,7,10 *" # quarterly, stage only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rotate-mldsa
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    name: ${{ github.event_name == 'schedule' && 'stage' || inputs.phase }} ML-DSA keys
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check inputs
+        if: github.event_name == 'workflow_dispatch' && inputs.phase != 'stage'
+        run: |
+          [ "${{ inputs.confirm }}" = "rotate production keys" ] || { echo "Type the confirmation phrase to run ${{ inputs.phase }}."; exit 1; }
+          [ "${{ inputs.slot }}" = "A" ] || [ "${{ inputs.slot }}" = "B" ] || { echo "Choose slot A or B for ${{ inputs.phase }}."; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - run: node --test scripts/test/rotate-mldsa.test.mjs
+      - name: Rotate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 4c06be3dd92e053ee2f9415862f8e6ee
+          PRODUCTION_MLDSA_ROTATE: 'true'
+          PHASE: ${{ github.event_name == 'schedule' && 'stage' || inputs.phase }}
+          SLOT: ${{ inputs.slot }}
+        run: node scripts/rotate-mldsa.mjs "$PHASE" "$SLOT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mldsa-rotation-checkpoint
+          path: security-reports/mldsa-rotation-*.json
+          retention-days: 90
