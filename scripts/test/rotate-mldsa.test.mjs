@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rotate } from '../rotate-mldsa.mjs';
+import { rotate, EXPECTED_AUTH_WORKERS } from '../rotate-mldsa.mjs';
+import { discoverAuthWorkers } from '../cloudflare-auth-audit.mjs';
 
-const workers = ['auth-api', 'mail-api', 'secops-api', 'council-api', 'automations-api', 'operate-api', 'spyshield-api', 'secops-portal'].map(name => ({ name }));
+const workers = EXPECTED_AUTH_WORKERS.map(name => ({ name }));
 // A fake account: tracks binding names per Worker and logs every write, in order. Secrets are write-only.
 function account(initial, extras = {}) {
   const bindings = Object.fromEntries(workers.map(w => [w.name, new Set(['AUTH_DB', ...initial.all, ...(w.name === 'auth-api' ? initial.issuer : [])])]));
@@ -40,7 +41,7 @@ test('full cycle A -> B -> A: never touches a secret it cannot rewrite, issuer p
   await run(acct, 'activate', 'B');
   const writes = acct.log.filter(l => l[2] === 'MLDSA_ACTIVE_SLOT').map(l => l[1]);
   assert.equal(writes.at(-1), 'auth-api', 'issuer flips last, after every consumer can already verify B');
-  assert.equal(writes.length, 8);
+  assert.equal(writes.length, 9);
 
   acct.log.length = 0;
   await run(acct, 'retire', 'A');
@@ -96,7 +97,7 @@ test('preflight is read-only: it reports the token, the permissions and whether 
   assert.equal(report.ok, true);
   assert.deepEqual(report.checks.token, { ok: true, required: true, status: 'active', expiresOn: '2027-06-01T00:00:00Z' });
   assert.equal(report.checks.permissions.holdsWorkersScriptsWrite, true);
-  assert.equal(report.checks.workers.readable.length, 8);
+  assert.equal(report.checks.workers.readable.length, 9);
   assert.deepEqual(report.checks.stage, { ok: true, required: false, wouldRun: true, activeSlot: 'A', stagesInto: 'B' });
   assert.equal(report.checks.writeProbe, undefined, 'no probe unless asked');
   assert.ok(records.length === 1 && !/PRIVATE|secret_text/.test(records[0]), 'the checkpoint holds no key material');
@@ -146,4 +147,19 @@ test('only the preflight phase can probe', async () => {
   const acct = account({ all: slotA, issuer: ['MLDSA_PRIVATE_KEY'] });
   await run(acct, 'stage', undefined, { probeWrite: true });
   assert.ok(!acct.log.some(l => l[2] === 'ROTATION_PREFLIGHT'));
+});
+
+test('the expected Worker list is exactly what the repo discovers, so the scheduled run cannot meet a surprise', () => {
+  // The 1 Jan 2027 scheduled run failed because the script hard-coded eight Workers and the repo has nine.
+  // This runs the real discovery on the real wrangler.toml files, which the fixture above never did.
+  assert.deepEqual(discoverAuthWorkers().map(w => w.name).sort(), [...EXPECTED_AUTH_WORKERS].sort());
+});
+
+test('an inventory mismatch names the Worker, and nothing is written', async () => {
+  const acct = account({ all: slotA, issuer: ['MLDSA_PRIVATE_KEY'] });
+  const fewer = workers.filter(w => w.name !== 'spyshield-business-api');
+  await assert.rejects(rotate({ phase: 'stage', workers: fewer, request: acct.request, generate: acct.generate, mask: async () => {}, record: async () => {} }), /missing: spyshield-business-api/);
+  const more = [...workers, { name: 'brand-new-api' }];
+  await assert.rejects(rotate({ phase: 'stage', workers: more, request: acct.request, generate: acct.generate, mask: async () => {}, record: async () => {} }), /unexpected: brand-new-api/);
+  assert.equal(acct.log.length, 0);
 });

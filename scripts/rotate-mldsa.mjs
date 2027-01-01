@@ -19,8 +19,17 @@ const NAMES = { A: { pub: 'MLDSA_PUBLIC_KEY', priv: 'MLDSA_PRIVATE_KEY', kid: 'M
 const other = slot => (slot === 'A' ? 'B' : 'A');
 const secret = (name, text) => ({ method: 'PUT', body: { name, type: 'secret_text', text } });
 
+// Every Worker that binds AUTH_DB verifies session tokens, so each must hold the new public key before
+// anything signs with it. The list is explicit so that adding a Worker is a deliberate change here, and
+// scripts/test/rotate-mldsa.test.mjs checks it against the repo's real wrangler.toml files.
+export const EXPECTED_AUTH_WORKERS = ['auth-api', 'automations-api', 'council-api', 'mail-api', 'operate-api', 'secops-api', 'secops-portal', 'spyshield-api', 'spyshield-business-api'];
+
 async function inventory({ workers, request }) {
-  if (workers.length !== 8 || workers.filter(w => w.name === 'auth-api').length !== 1) throw new Error('unexpected auth-consumer inventory');
+  const found = workers.map(w => w.name).sort();
+  const missing = EXPECTED_AUTH_WORKERS.filter(name => !found.includes(name)), extra = found.filter(name => !EXPECTED_AUTH_WORKERS.includes(name));
+  if (missing.length || extra.length || new Set(found).size !== found.length) {
+    throw new Error(`unexpected auth-consumer inventory (missing: ${missing.join(', ') || 'none'}; unexpected: ${extra.join(', ') || 'none'}). A Worker that binds AUTH_DB was added or removed: update EXPECTED_AUTH_WORKERS in scripts/rotate-mldsa.mjs so it is rotated on purpose`);
+  }
   const state = [];
   for (const worker of workers) {
     const settings = await request(`/workers/scripts/${worker.name}/settings`);

@@ -16,12 +16,12 @@ Cloudflare secrets are write-only, so no step reads a value back. State is the s
 
 | Phase | What it does | Safe to repeat | Effect on users |
 | --- | --- | --- | --- |
-| `preflight` | Read-only. Reports whether the Cloudflare token is active and when it expires, the permission groups it holds (where Cloudflare lets it read them), whether all eight Workers are readable, and whether `stage` would run. | Yes | None |
+| `preflight` | Read-only. Reports whether the Cloudflare token is active and when it expires, the permission groups it holds (where Cloudflare lets it read them), whether all nine auth Workers are readable, and whether `stage` would run. | Yes | None |
 | `stage` | New key pair into the empty slot: private on `auth-api` only, public + key ID on every consumer. Signing unchanged. | Refuses if a rotation is in progress | None |
 | `activate <slot>` | Sets `MLDSA_ACTIVE_SLOT` on every consumer, `auth-api` last. New sessions are signed with the new key. | Yes | None; sessions under the old key keep verifying |
 | `retire <slot>` | Deletes the old slot's secrets everywhere. | **No** | Sessions signed under the old key end |
 
-Order that matters: `stage` must finish on all eight Workers before `activate`, because a consumer that has not
+Order that matters: `stage` must finish on all nine Workers before `activate`, because a consumer that has not
 received the new public key rejects tokens signed with it. The script refuses `activate` unless both slots are
 installed everywhere, and signs with the issuer last.
 
