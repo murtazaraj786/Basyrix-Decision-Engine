@@ -62,7 +62,12 @@ started the first time the model runs a command.
 - Before each command the workspace is reset to the commit plus the draft. Afterwards, changed text files go into the
   draft through the same path rules as any edit.
 - 3 minutes per command, 20 commands per request, 5 containers at once (`standard-2`: 1 vCPU, 6 GiB). It sleeps after 10
-  idle minutes and is destroyed with the session. Its disk is disposable: the draft is in D1.
+  idle minutes, is deallocated by an hourly sweep once its session has been untouched for 24 hours (the session and draft
+  stay; the next command starts a fresh container), and is destroyed with the session. Its disk is disposable: the draft
+  is in D1.
+- Every command's result is kept with its session as JSON (`cd_runs`, newest 500 per session): the command, exit code,
+  timeout flag, output, which files it changed or deleted (path and size, not content), skipped paths, seconds and who
+  ran it. Secrets are removed first. `GET /code/sessions/:id/runs` returns them; they go when the session is deleted.
 - Customers' pipeline fixes never start a container.
 
 ## Scripts (Cloudflare Code Mode)

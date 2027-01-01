@@ -19,7 +19,7 @@ import type { Mode } from "./github";
 import { MAX_FILE, isSensitive, newSecrets, pathProblem, redact, writeProblem } from "./guard";
 import { applyFixes, isDockerfile, isWorkflow, scanRepo, type SourceFile } from "./pipeline";
 import { runAgent, type CiTools } from "./agent";
-import { destroySandbox, runInSandbox } from "./sandbox";
+import { destroySandbox, runInSandbox, type RunResult } from "./sandbox";
 import { branchProblem, checkInputs, condenseLog, dispatchInputs, workflowName } from "./ci";
 import { merge3 } from "./merge";
 import * as store from "./store";
@@ -341,6 +341,21 @@ app.post("/code/sessions", async (c) => {
   await log(c, "session.created", repo, { session: s.id, kind, branch: from, direct });
   return c.json(await detail(c, s.id), 201);
 });
+/** Runs a command and keeps its result as JSON with the session, whether or not the container answered. Recording never fails a run. */
+async function recordedRun(c: Ctx, s: store.Session, command: string, go: () => Promise<RunResult>): Promise<RunResult> {
+  const started = Date.now();
+  const seconds = () => Math.round((Date.now() - started) / 100) / 10;
+  const keep = (result: store.RunRecord) => store.recordRun(db(c), s, me(c).subject, redact(command).slice(0, 4000), result).catch((e) => console.error("code-api run record", String(e).slice(0, 200)));
+  try {
+    const r = await go();
+    await keep({ code: r.code, timed_out: r.timed_out, output: redact(r.output), files: r.files.map((f) => ({ path: f.path, deleted: f.content === null, bytes: f.content === null ? 0 : f.content.length })), skipped: r.skipped, seconds: seconds() });
+    return r;
+  } catch (e) {
+    await keep({ code: null, timed_out: false, output: "", files: [], skipped: [], seconds: seconds(), error: e instanceof Error ? e.message.slice(0, 300) : "failed" });
+    throw e;
+  }
+}
+app.get("/code/sessions/:id/runs", async (c) => c.json({ runs: await store.listRuns(db(c), me(c).tenant_id, (await sessionFor(c)).id) }));
 app.get("/code/sessions/:id", async (c) => c.json(await detail(c, (await sessionFor(c)).id)));
 app.delete("/code/sessions/:id", async (c) => {
   const s = await sessionFor(c);
@@ -522,7 +537,7 @@ app.post("/code/sessions/:id/messages", async (c) => {
         readRepo: (f) => github.getText(gh, s.repo, f.sha),
         complete: async (system, prompt) => (await council<{ text: string }>(c, "/council/complete", { member: { id: "builder", ...parseSeat(model) }, system, prompt })).text,
         save: (d) => store.saveDraft(db(c), s.id, d),
-        run: c.env.SANDBOX ? (command, now) => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha)) : undefined,
+        run: c.env.SANDBOX ? (command, now) => recordedRun(c, s, command, () => runInSandbox(c.env, s, now, command, () => github.archive(gh, s.repo, s.head_sha))) : undefined,
         code: loader ? async (source, tools) => (await import("./codemode")).runCode(loader, source, tools) : undefined,
         ci: await ciTools(c, s),
         pipelines: canAccess(me(c).roles, "code", "approve"),

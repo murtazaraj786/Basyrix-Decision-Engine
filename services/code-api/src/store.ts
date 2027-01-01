@@ -18,6 +18,8 @@ const SCHEMA = [
     head_sha TEXT NOT NULL, root TEXT, model TEXT, branch TEXT, pr_number INTEGER, pr_url TEXT, revision INTEGER NOT NULL DEFAULT 1, lock_token TEXT, lock_ms INTEGER NOT NULL DEFAULT 0,
     created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS cd_sessions_recent ON cd_sessions (tenant_id, updated_at)`,
+  `CREATE TABLE IF NOT EXISTS cd_runs (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, tenant_id TEXT NOT NULL, actor TEXT NOT NULL, command TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS cd_runs_session ON cd_runs (session_id, seq)`,
   `CREATE TABLE IF NOT EXISTS cd_files (session_id TEXT NOT NULL, path TEXT NOT NULL, content TEXT, original TEXT, mode TEXT NOT NULL, PRIMARY KEY (session_id, path))`,
   `CREATE TABLE IF NOT EXISTS cd_messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, steps TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS cd_messages_session ON cd_messages (session_id, seq)`,
@@ -167,6 +169,15 @@ export async function createSession(db: D1Database, s: Pick<Session, "tenant_id"
     .run();
   return (await getSession(db, s.tenant_id, id))!;
 }
+/** Sessions whose last change is between `newest` and `oldest` (ISO times) and that nobody holds the write lock on.
+ * Only the container of such a session is cleaned up; the session and its drafts stay in D1. */
+export async function idleSessionIds(db: D1Database, oldest: string, newest: string, lockedAfterMs: number, limit: number): Promise<string[]> {
+  const r = await db
+    .prepare("SELECT id FROM cd_sessions WHERE updated_at >= ? AND updated_at < ? AND lock_ms < ? ORDER BY updated_at LIMIT ?")
+    .bind(oldest, newest, lockedAfterMs, limit)
+    .all<{ id: string }>();
+  return r.results.map((x) => x.id);
+}
 export const getSession = (db: D1Database, tenant: string, id: string) => db.prepare("SELECT * FROM cd_sessions WHERE tenant_id = ? AND id = ?").bind(tenant, id).first<Session>();
 export async function listSessions(db: D1Database, tenant: string, fixesOnly: boolean): Promise<Session[]> {
   const r = await db.prepare(`SELECT * FROM cd_sessions WHERE tenant_id = ? ${fixesOnly ? "AND kind = 'fix'" : ""} ORDER BY updated_at DESC LIMIT 50`).bind(tenant).all<Session>();
@@ -176,8 +187,45 @@ export async function deleteSession(db: D1Database, tenant: string, id: string):
   await db.batch([
     db.prepare("DELETE FROM cd_files WHERE session_id IN (SELECT id FROM cd_sessions WHERE tenant_id = ? AND id = ?)").bind(tenant, id),
     db.prepare("DELETE FROM cd_messages WHERE session_id IN (SELECT id FROM cd_sessions WHERE tenant_id = ? AND id = ?)").bind(tenant, id),
+    db.prepare("DELETE FROM cd_runs WHERE tenant_id = ? AND session_id = ?").bind(tenant, id),
     db.prepare("DELETE FROM cd_sessions WHERE tenant_id = ? AND id = ?").bind(tenant, id),
   ]);
+}
+
+// ---------------------------------------------------------------- command runs
+
+/** What is kept of one command the builder ran in a session's container. Secrets are removed before it is stored. */
+export interface RunRecord {
+  code: number | null;
+  timed_out: boolean;
+  output: string;
+  files: Array<{ path: string; deleted: boolean; bytes: number }>;
+  skipped: string[];
+  seconds: number;
+  /** Set when the container never answered, so there is no exit code. */
+  error?: string;
+}
+export interface StoredRun {
+  seq: number;
+  actor: string;
+  command: string;
+  created_at: string;
+  result: RunRecord;
+}
+export const RUNS_KEPT = 500;
+/** Every command a session runs stays with it as JSON, newest 500 per session. */
+export async function recordRun(db: D1Database, session: { id: string; tenant_id: string }, actor: string, command: string, result: RunRecord): Promise<void> {
+  await db.batch([
+    db.prepare("INSERT INTO cd_runs (session_id, tenant_id, actor, command, result, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(session.id, session.tenant_id, actor, command, JSON.stringify(result), now()),
+    db.prepare("DELETE FROM cd_runs WHERE session_id = ? AND seq <= (SELECT MAX(seq) FROM cd_runs WHERE session_id = ?) - ?").bind(session.id, session.id, RUNS_KEPT),
+  ]);
+}
+export async function listRuns(db: D1Database, tenant: string, id: string, limit = 100): Promise<StoredRun[]> {
+  const r = await db
+    .prepare("SELECT seq, actor, command, result, created_at FROM cd_runs WHERE tenant_id = ? AND session_id = ? ORDER BY seq DESC LIMIT ?")
+    .bind(tenant, id, limit)
+    .all<Omit<StoredRun, "result"> & { result: string }>();
+  return r.results.map((x) => ({ ...x, result: JSON.parse(x.result) as RunRecord })).reverse();
 }
 export const setModel = (db: D1Database, id: string, model: string) => db.prepare("UPDATE cd_sessions SET model = ? WHERE id = ?").bind(model, id).run();
 

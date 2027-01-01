@@ -24,12 +24,17 @@ service = "auth-api"
 binding = "COUNCIL_API"
 service = "council-api"
 
-# One container per builder session. It sleeps after 10 idle minutes and is billed only while running.
+# One container per builder session. It sleeps after 10 idle minutes, and after 24 idle hours the sweep below deallocates it.
 [[containers]]
 class_name = "CodeSandbox"
 image = "./sandbox/Dockerfile"
 instance_type = "standard-2"
 max_instances = 5
+
+# Hourly sweep: deallocates the container of any session idle for 24 hours (src/sandbox.ts reapIdleSandboxes).
+# The session and its drafts stay in D1; the next command starts a fresh container and reloads them.
+[triggers]
+crons = ["23 * * * *"]
 
 # Cloudflare Code Mode: runs a script the builder's model wrote in a throwaway Worker with no network and no
 # bindings (src/codemode.ts). Open beta, and @cloudflare/codemode is experimental: remove this block to turn it off.
