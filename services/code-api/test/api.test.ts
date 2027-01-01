@@ -5,7 +5,7 @@ import { appJwt } from "../src/github";
 import { newSecrets, writeProblem } from "../src/guard";
 import { authFor, githubGateway } from "../src/egress";
 import { merge3 } from "../src/merge";
-import { applyEdit, parseReply } from "../src/protocol";
+import { applyEdit, FOREIGN_MARKUP_PROBLEM, parseReply } from "../src/protocol";
 import { renderHistory } from "../src/agent";
 import type { Env } from "../src/env";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
@@ -314,6 +314,35 @@ describe("questions and conversation memory", () => {
     expect(text.length).toBeLessThan(62_000);
     expect(text).toContain("#19 ");
     expect(text).not.toContain("#0 ");
+  });
+});
+
+describe("a model that uses its own tool-call format", () => {
+  const DSML = '<｜DSML｜ calls>\n<｜DSML｜ invoke name="code">\nconst a = await Promise.all([repo.read("src/a.js")]);\nreturn a;\n</｜DSML｜ parameter>\n</｜DSML｜ invoke>\n</｜DSML｜ calls>';
+  it("flags foreign markup instead of treating it as a plain answer", () => {
+    expect(parseReply(DSML).problems).toEqual([FOREIGN_MARKUP_PROBLEM]);
+    expect(parseReply("<function_calls>\n<invoke name=\"read\">\n</invoke>\n</function_calls>").problems).toEqual([FOREIGN_MARKUP_PROBLEM]);
+    expect(parseReply("<|tool_call_begin|>read<|tool_call_end|>").problems).toEqual([FOREIGN_MARKUP_PROBLEM]);
+  });
+  it("leaves ordinary answers and markup inside a file alone", () => {
+    expect(parseReply("The function_calls table has two rows.").problems).toEqual([]);
+    expect(parseReply("Use a <div> and a <b>tag</b> here.").problems).toEqual([]);
+    expect(parseReply('<write path="a.html">\n<invoke name="x"></invoke>\n</write>').problems).toEqual([]);
+  });
+  it("tells the model, lets it recover, and reads the files it asks for next", async () => {
+    const s = await session();
+    replies = [DSML, '<read path="src/app.js"/>', "<done>\nRead it.\n</done>"];
+    const done = (await say(s.id)).at(-1);
+    expect(done.type).toBe("done");
+    expect(prompts[1].prompt).toContain("Problem: Your reply used a tool-call format that is not ours");
+    expect(done.session.messages.at(-1).content).toBe("Read it.");
+  });
+  it("stops with a clear error, not raw markup, if it keeps doing it", async () => {
+    const s = await session();
+    replies = [DSML, DSML, DSML];
+    const events = await say(s.id);
+    expect(events.at(-1)).toMatchObject({ type: "error", detail: expect.stringContaining("own tool-call format") });
+    expect(JSON.stringify(events)).not.toContain("DSML");
   });
 });
 

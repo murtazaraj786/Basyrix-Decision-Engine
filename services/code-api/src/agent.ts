@@ -9,7 +9,7 @@
 import { ApiError } from "./env";
 import type { TreeFile } from "./github";
 import { MAX_FILE, isSensitive, pathProblem, writeProblem } from "./guard";
-import { applyEdit, parseReply, type Action } from "./protocol";
+import { applyEdit, FOREIGN_MARKUP_PROBLEM, parseReply, type Action } from "./protocol";
 import type { RunResult } from "./sandbox";
 import type { Draft, Message, Session, Step } from "./store";
 
@@ -191,6 +191,7 @@ export async function runAgent(session: Session, history: Message[], drafts: Dra
   let codes = 0;
   let ciActions = 0;
   let ciWaits = 0;
+  let strays = 0;
   const note = (kind: string, text: string, ok = true, output?: string, choices?: string[]) => {
     const s: Step = { kind, text, ok, ...(output ? { output } : {}), ...(choices?.length ? { choices } : {}) };
     steps.push(s);
@@ -331,6 +332,9 @@ export async function runAgent(session: Session, history: Message[], drafts: Dra
     const last = step === MAX_STEPS - 1 ? "\n\nThis is your last reply. Finish any edit and send <done>." : "";
     const reply = await deps.complete(system, [intro, ...turns].join("\n\n") + last);
     const { actions, problems, prose } = parseReply(reply);
+    // A model stuck in its own tool-call format gets one chance to correct itself, then a clear error instead of raw markup.
+    strays = problems.includes(FOREIGN_MARKUP_PROBLEM) ? strays + 1 : 0;
+    if (strays >= 2) throw new ApiError("The model kept replying in its own tool-call format instead of the one Basyrix Code uses. Your draft is saved. Try again or pick another model.", 502);
     const results = problems.map((p) => `Problem: ${p}`);
     let failed = problems.length > 0;
     let summary: string | null = null;
