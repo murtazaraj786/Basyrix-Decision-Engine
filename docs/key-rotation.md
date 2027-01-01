@@ -16,11 +16,12 @@ Cloudflare secrets are write-only, so no step reads a value back. State is the s
 
 | Phase | What it does | Safe to repeat | Effect on users |
 | --- | --- | --- | --- |
+| `preflight` | Read-only. Reports whether the Cloudflare token is active and when it expires, the permission groups it holds (where Cloudflare lets it read them), whether all nine auth Workers are readable, and whether `stage` would run. | Yes | None |
 | `stage` | New key pair into the empty slot: private on `auth-api` only, public + key ID on every consumer. Signing unchanged. | Refuses if a rotation is in progress | None |
 | `activate <slot>` | Sets `MLDSA_ACTIVE_SLOT` on every consumer, `auth-api` last. New sessions are signed with the new key. | Yes | None; sessions under the old key keep verifying |
 | `retire <slot>` | Deletes the old slot's secrets everywhere. | **No** | Sessions signed under the old key end |
 
-Order that matters: `stage` must finish on all eight Workers before `activate`, because a consumer that has not
+Order that matters: `stage` must finish on all nine Workers before `activate`, because a consumer that has not
 received the new public key rejects tokens signed with it. The script refuses `activate` unless both slots are
 installed everywhere, and signs with the issuer last.
 
@@ -48,3 +49,16 @@ key and activate it.
 `JWT_SIGNING_SECRET` is only used by the pre-cutover HS256 profile. Production runs the strict ML-DSA-87
 profile, so it plays no part in sessions. `COUNCIL_API_KEY`, API keys and the SecOps ingest key
 (`docs/secops-ingest-key.md`) rotate by their own procedures.
+
+## Before the first scheduled run
+
+Run `preflight` from the Actions tab, before the quarterly `stage` (1 Jan, 1 Apr, 1 Jul, 1 Oct, 04:17 UTC).
+It fails the run, with the HTTP status and no response body, if the `CLOUDFLARE_API_TOKEN` repo secret is
+missing, expired or cannot read the Workers. Its checkpoint (`mldsa-rotation-preflight.json`) lists each
+check and holds no key material.
+
+Reads cannot prove write access. `stage` writes to `auth-api` first, so a token that cannot write fails
+there before any key has changed. To prove it ahead of time, tick `probe_write`: the run writes and
+removes a throwaway secret named `ROTATION_PREFLIGHT` on `council-api`. That is a real secret change, so
+`council-api` is redeployed twice with unchanged code. The token needs "Workers Scripts: Edit" on the
+account.

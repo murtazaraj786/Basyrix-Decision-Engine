@@ -6,8 +6,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { discoverAuthWorkers } from './cloudflare-auth-audit.mjs';
+import { EXPECTED_AUTH_WORKERS } from './rotate-mldsa.mjs';
 export async function stageProductionKeys({ workers, request, generate, record, mask }) {
-  if (workers.length !== 8 || workers.filter(w=>w.name==='auth-api').length!==1) throw new Error('unexpected auth-consumer inventory');
+  const names = workers.map(w => w.name).sort();
+  if (names.join() !== [...EXPECTED_AUTH_WORKERS].sort().join()) throw new Error('unexpected auth-consumer inventory; EXPECTED_AUTH_WORKERS in scripts/rotate-mldsa.mjs is the one list to keep current');
   const report={schemaVersion:1,observedAt:new Date().toISOString(),profile:'ML-DSA-87',activated:false,issuerPrivateInstalled:false,workers:[]};
   for(const worker of workers) {
     const settings=await request(`/workers/scripts/${worker.name}/settings`);
