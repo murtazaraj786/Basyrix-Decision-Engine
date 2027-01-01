@@ -218,6 +218,10 @@ dialog.drawer[open]{display:flex;flex-direction:column;animation:drawer-in .16s 
 .log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:16px}
 .msg{white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.user{align-self:flex-end;max-width:90%;padding:8px 12px;border-radius:8px;background:var(--surface3)}
+.ask{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.ask-row{display:flex;flex-wrap:wrap;gap:8px}
+.ask-row .btn{height:auto;min-height:32px;padding:8px 12px;text-align:left;font-weight:500;white-space:normal}
+.ask-note{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
 .steps{list-style:none;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
 .steps li{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
 .steps .bxi{margin-top:3px}
@@ -719,8 +723,17 @@ click("behind-go", async () => {
   sub(currentSub());
   toast(session.files.length ? "Updated. Your changes now sit on the latest commit, so check them again before approving." : "Updated to the latest commit.", "ok");
 });
-function message(m) {
-  return h("div", { class: "msg " + m.role }, m.steps && m.steps.length ? steps(m.steps) : null, m.content);
+/* A question the model asked is shown as answers to pick, only while it is the last message; typing your own always works. */
+const askOf = (m) => (m.steps || []).find((x) => x.kind === "ask");
+function answers(q) {
+  const pick = (text) => { if (!running) send(text); };
+  return h("div", { class: "ask" },
+    (q.choices || []).length ? h("div", { class: "ask-row" }, q.choices.map((c) => h("button", { class: "btn", type: "button", onclick: () => pick(c) }, c))) : null,
+    h("p", { class: "ask-note" }, ico("clock"), (q.choices || []).length ? "Waiting for your answer. Pick one or type your own." : "Waiting for your answer."));
+}
+function message(m, i, all) {
+  const ask = askOf(m), rest = (m.steps || []).filter((x) => x.kind !== "ask");
+  return h("div", { class: "msg " + m.role }, rest.length ? steps(rest) : null, m.content, ask && all && i === all.length - 1 ? answers(ask) : null);
 }
 const STEP = { ci: "eye", "ci-wait": "clock", "ci-run": "play", "ci-rerun": "refresh", "ci-cancel": "block", run: "engine", code: "engine", read: "eye", find: "eye", write: "add", edit: "edit", delete: "delete" };
 const steps = (list) => h("ul", { class: "steps" }, list.map(stepLine));
@@ -731,6 +744,8 @@ function draw() {
   $("s-line").textContent = s.repo + (s.root ? " / " + s.root : "") + (s.branch ? ", on " + s.branch : ", from " + s.base_branch);
   $("n-changes").textContent = s.files.length ? " (" + s.files.length + ")" : "";
   chatBox.replaceChildren(...s.messages.map(message));
+  const last = s.messages[s.messages.length - 1];
+  input.placeholder = last && last.role === "assistant" && askOf(last) ? "Answer the question, or pick one above" : "Ask for a change";
   chatBox.scrollTop = chatBox.scrollHeight;
   const note = s.kind === "fix" && s.messages.length ? h("div", { class: "panel msg", style: "margin-bottom:16px" }, s.messages[s.messages.length - 1].content) : null;
   $("sub-changes").replaceChildren(...[note, ...s.files.map(diffCard)].filter(Boolean), ...(s.files.length ? [] : [h("div", { class: "empty" }, s.pr_number ? "Everything is in pull request #" + s.pr_number + "." : s.branch && s.revision > 1 ? "Committed to " + s.branch + ". No pull request yet." : running ? "Working on it. Changes appear here when the reply is finished." : "No changes yet.")]));
@@ -806,7 +821,7 @@ async function send(text) {
       buf = parts.pop();
       for (const p of parts.filter(Boolean)) {
         const ev = JSON.parse(p);
-        if (ev.type === "step") { live.append(stepLine(ev.step)); chatBox.scrollTop = chatBox.scrollHeight; }
+        if (ev.type === "step" && ev.step.kind !== "ask") { live.append(stepLine(ev.step)); chatBox.scrollTop = chatBox.scrollHeight; }
         if (ev.type === "error") { finished = true; throw new Error(ev.detail); }
         if (ev.type === "done") { finished = true; if (session.id === id) session = ev.session; }
       }

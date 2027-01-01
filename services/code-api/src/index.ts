@@ -545,7 +545,7 @@ app.post("/code/sessions/:id/messages", async (c) => {
         emit: (step) => void send({ type: "step", step }),
       });
       await store.addMessage(db(c), s.id, "assistant", result.summary, result.steps);
-      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length, commands: result.steps.filter((x) => x.kind === "run").map((x) => x.text) });
+      await log(c, "builder.turn", s.repo, { session: s.id, model, steps: result.steps.length, asked: result.steps.some((x) => x.kind === "ask"), commands: result.steps.filter((x) => x.kind === "run").map((x) => x.text) });
       await store.unlock(db(c), s.id, token);
       await send({ type: "done", session: await detail(c, s.id) });
     } catch (e) {

@@ -109,6 +109,37 @@ for (const width of [1440, 390]) {
   });
 }
 
+for (const width of [1440, 390]) {
+  test(`the model can ask a question and one click answers it at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const { errors } = await stub(page, { builder: true });
+    const said: string[] = [];
+    const question = { role: "assistant", content: "Which database should the register use?", steps: [{ kind: "ask", text: "Which database should the register use?", ok: true, choices: ["SQLite", "Postgres"] }] };
+    // Registered after the shared stub, so it answers first: the first message gets a question, the second its answer.
+    await page.route("**/code/sessions/*/messages", (r) => {
+      said.push(r.request().postDataJSON().message);
+      const messages = said.length === 1 ? [{ role: "user", content: said[0], steps: [] }, question] : [{ role: "user", content: said[0], steps: [] }, question, { role: "user", content: said[1], steps: [] }, { role: "assistant", content: "Using Postgres.", steps: [] }];
+      return r.fulfill({ contentType: "application/x-ndjson", body: [{ type: "step", step: { kind: "ask", text: "Which database should the register use?", ok: true } }, { type: "done", session: { ...appSession, messages } }].map((x) => JSON.stringify(x)).join("\n") + "\n" });
+    });
+    await page.goto("/code.html?view=builder");
+    await page.getByLabel("Your request").fill("A risk register");
+    await page.getByRole("button", { name: "Start building" }).click();
+    await expect(page.locator("#log")).toContainText("Which database should the register use?");
+    await expect(page.locator("#log .steps")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "SQLite" })).toBeVisible();
+    await expect(page.locator("#log")).toContainText("Waiting for your answer");
+    await expect(page.locator("#say")).toHaveAttribute("placeholder", /Answer the question/);
+    await fits(page, width);
+    await page.screenshot({ path: `test-results/code-ask-${width}.png` });
+    await page.getByRole("button", { name: "Postgres" }).click();
+    await expect(page.locator("#log")).toContainText("Using Postgres.");
+    expect(said).toEqual(["A risk register", "Postgres"]);
+    await expect(page.getByRole("button", { name: "SQLite" })).toHaveCount(0);
+    await expect(page.locator("#say")).toHaveAttribute("placeholder", "Ask for a change");
+    expect(errors).toEqual([]);
+  });
+}
+
 test("an approver can sign off but is not offered scans or fixes", async ({ page }) => {
   await stub(page, { can: { write: false, approve: true } });
   await page.goto("/code.html");

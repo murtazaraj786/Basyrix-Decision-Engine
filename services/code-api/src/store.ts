@@ -158,6 +158,8 @@ export interface Step {
   ok: boolean;
   /** End of a command's output, for the person reading along. */
   output?: string;
+  /** On an `ask` step: the answers the model offered. The person can always type their own. */
+  choices?: string[];
 }
 
 export async function createSession(db: D1Database, s: Pick<Session, "tenant_id" | "kind" | "title" | "repo" | "base_branch" | "head_sha" | "root" | "model" | "created_by"> & { branch?: string | null }): Promise<Session> {
