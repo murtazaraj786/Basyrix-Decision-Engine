@@ -572,6 +572,22 @@ describe("session container", () => {
     expect(runs).toHaveLength(1);
     expect(runs[0].result).toMatchObject({ code: null, output: "", error: expect.stringContaining("did not respond") });
   }, 20_000);
+  it("keeps every command's result as JSON with the session, redacted and tenant-scoped, and removes it with the session", async () => {
+    const s = await session();
+    replies = ["<run>\necho hello; echo ghp_" + "a".repeat(36) + "; exit 2\n</run>", "<run>\ntrue\n</run>", "<done>\nok\n</done>"];
+    await say(s.id);
+    const runs = (await call("admin", "GET", `/code/sessions/${s.id}/runs`)).json.runs;
+    expect(runs).toHaveLength(2);
+    expect(runs[0].result).toMatchObject({ code: 2, timed_out: false, skipped: [] });
+    expect(runs[0].result.output).toContain("hello");
+    expect(JSON.stringify(runs)).not.toContain("ghp_");
+    expect(runs[0].command).toContain("[GitHub token removed]");
+    expect(typeof runs[0].result.seconds).toBe("number");
+    expect(runs[1].result).toMatchObject({ code: 0 });
+    expect((await call("globex", "GET", `/code/sessions/${s.id}/runs`)).status).toBe(404);
+    await call("admin", "DELETE", `/code/sessions/${s.id}`);
+    expect((env.CODE_DB as J).raw.prepare("SELECT COUNT(*) AS n FROM cd_runs WHERE session_id = ?").get(s.id)).toEqual({ n: 0 });
+  });
   it("gives commands no Basyrix or GitHub credential, and refuses a download from another host", async () => {
     const s = await session();
     replies = ["<run>\nenv; cat /proc/$PPID/environ | tr '\\0' '\\n'\n</run>", "<done>\nok\n</done>"];

@@ -2,6 +2,8 @@
  * D1 persistence. Every row carries tenant_id and every query filters on it, including for the
  * platform admin role: a customer's repositories are only ever visible inside their own workspace.
  */
+import { forgetStatements, link, type GraphEdge } from "../../shared/graph";
+import { GRAPH_SCHEMA } from "../../shared/graph";
 import { migrateOnce, schemaFingerprint } from "../../shared/migrate";
 import { ApiError } from "./env";
 import type { Mode } from "./github";
@@ -18,8 +20,9 @@ const SCHEMA = [
     head_sha TEXT NOT NULL, root TEXT, model TEXT, branch TEXT, pr_number INTEGER, pr_url TEXT, revision INTEGER NOT NULL DEFAULT 1, lock_token TEXT, lock_ms INTEGER NOT NULL DEFAULT 0,
     created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS cd_sessions_recent ON cd_sessions (tenant_id, updated_at)`,
-  `CREATE TABLE IF NOT EXISTS cd_runs (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, tenant_id TEXT NOT NULL, actor TEXT NOT NULL, command TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS cd_runs (seq INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, session_id TEXT NOT NULL, tenant_id TEXT NOT NULL, actor TEXT NOT NULL, command TEXT NOT NULL, result TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS cd_runs_session ON cd_runs (session_id, seq)`,
+  ...GRAPH_SCHEMA,
   `CREATE TABLE IF NOT EXISTS cd_files (session_id TEXT NOT NULL, path TEXT NOT NULL, content TEXT, original TEXT, mode TEXT NOT NULL, PRIMARY KEY (session_id, path))`,
   `CREATE TABLE IF NOT EXISTS cd_messages (seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL, steps TEXT NOT NULL, created_at TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS cd_messages_session ON cd_messages (session_id, seq)`,
@@ -167,6 +170,10 @@ export async function createSession(db: D1Database, s: Pick<Session, "tenant_id"
     .prepare("INSERT INTO cd_sessions (id, tenant_id, kind, title, repo, base_branch, head_sha, root, model, branch, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(id, s.tenant_id, s.kind, s.title, s.repo, s.base_branch, s.head_sha, s.root, s.model, s.branch ?? null, s.created_by, at, at)
     .run();
+  await link(db, s.tenant_id, id, [
+    { from: { kind: "code_session", ref: id, props: { kind: s.kind, base_branch: s.base_branch, model: s.model } }, rel: "works_on", to: { kind: "repo", ref: s.repo, shared: true } },
+    { from: { kind: "person", ref: s.created_by, shared: true }, rel: "started", to: { kind: "code_session", ref: id } },
+  ]).catch((e) => console.error("code-api graph", String(e).slice(0, 200)));
   return (await getSession(db, s.tenant_id, id))!;
 }
 /** Sessions whose last change is between `newest` and `oldest` (ISO times) and that nobody holds the write lock on.
@@ -188,6 +195,7 @@ export async function deleteSession(db: D1Database, tenant: string, id: string):
     db.prepare("DELETE FROM cd_files WHERE session_id IN (SELECT id FROM cd_sessions WHERE tenant_id = ? AND id = ?)").bind(tenant, id),
     db.prepare("DELETE FROM cd_messages WHERE session_id IN (SELECT id FROM cd_sessions WHERE tenant_id = ? AND id = ?)").bind(tenant, id),
     db.prepare("DELETE FROM cd_runs WHERE tenant_id = ? AND session_id = ?").bind(tenant, id),
+    ...forgetStatements(db, tenant, id),
     db.prepare("DELETE FROM cd_sessions WHERE tenant_id = ? AND id = ?").bind(tenant, id),
   ]);
 }
@@ -214,11 +222,21 @@ export interface StoredRun {
 }
 export const RUNS_KEPT = 500;
 /** Every command a session runs stays with it as JSON, newest 500 per session. */
-export async function recordRun(db: D1Database, session: { id: string; tenant_id: string }, actor: string, command: string, result: RunRecord): Promise<void> {
+export async function recordRun(db: D1Database, session: { id: string; tenant_id: string; repo: string }, actor: string, command: string, result: RunRecord): Promise<void> {
+  const runId = crypto.randomUUID();
   await db.batch([
-    db.prepare("INSERT INTO cd_runs (session_id, tenant_id, actor, command, result, created_at) VALUES (?, ?, ?, ?, ?, ?)").bind(session.id, session.tenant_id, actor, command, JSON.stringify(result), now()),
+    db.prepare("INSERT INTO cd_runs (run_id, session_id, tenant_id, actor, command, result, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(runId, session.id, session.tenant_id, actor, command, JSON.stringify(result), now()),
     db.prepare("DELETE FROM cd_runs WHERE session_id = ? AND seq <= (SELECT MAX(seq) FROM cd_runs WHERE session_id = ?) - ?").bind(session.id, session.id, RUNS_KEPT),
   ]);
+  // The graph holds the shape of the run (who ran it, what it touched, how it ended); the output stays in cd_runs.
+  const sessionNode = { kind: "code_session", ref: session.id };
+  const runNode = { kind: "code_run", ref: runId, props: { code: result.code, timed_out: result.timed_out, seconds: result.seconds, failed_to_start: result.error ? true : false } };
+  const edges: GraphEdge[] = [
+    { from: sessionNode, rel: "ran", to: runNode },
+    { from: { kind: "person", ref: actor, shared: true }, rel: "ran", to: runNode },
+    ...result.files.map((f) => ({ from: runNode, rel: f.deleted ? "deleted" : "changed", to: { kind: "file", ref: `${session.repo}:${f.path}`, shared: true, props: { path: f.path.slice(0, 300) } }, props: { bytes: f.bytes } })),
+  ];
+  await link(db, session.tenant_id, session.id, edges).catch((e) => console.error("code-api graph", String(e).slice(0, 200)));
 }
 export async function listRuns(db: D1Database, tenant: string, id: string, limit = 100): Promise<StoredRun[]> {
   const r = await db
@@ -269,7 +287,11 @@ export async function dropDraft(db: D1Database, id: string, path: string): Promi
 export async function recordCommit(db: D1Database, id: string, branch: string, sha: string): Promise<void> {
   await db.batch([db.prepare("DELETE FROM cd_files WHERE session_id = ?").bind(id), db.prepare("UPDATE cd_sessions SET branch = ?, head_sha = ?, revision = revision + 1, updated_at = ? WHERE id = ?").bind(branch, sha, now(), id)]);
 }
-export const recordPull = (db: D1Database, id: string, number: number, url: string) => db.prepare("UPDATE cd_sessions SET pr_number = ?, pr_url = ? WHERE id = ?").bind(number, url, id).run();
+export async function recordPull(db: D1Database, id: string, number: number, url: string): Promise<void> {
+  await db.prepare("UPDATE cd_sessions SET pr_number = ?, pr_url = ? WHERE id = ?").bind(number, url, id).run();
+  const s = await db.prepare("SELECT tenant_id, repo FROM cd_sessions WHERE id = ?").bind(id).first<{ tenant_id: string; repo: string }>();
+  if (s) await link(db, s.tenant_id, id, [{ from: { kind: "code_session", ref: id }, rel: "opened", to: { kind: "pull_request", ref: `${s.repo}#${number}`, shared: true, props: { number } } }]).catch((e) => console.error("code-api graph", String(e).slice(0, 200)));
+}
 
 export interface Message {
   role: "user" | "assistant";

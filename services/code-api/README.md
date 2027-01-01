@@ -68,6 +68,9 @@ started the first time the model runs a command.
 - Every command's result is kept with its session as JSON (`cd_runs`, newest 500 per session): the command, exit code,
   timeout flag, output, which files it changed or deleted (path and size, not content), skipped paths, seconds and who
   ran it. Secrets are removed first. `GET /code/sessions/:id/runs` returns them; they go when the session is deleted.
+- Every command's result is kept with the session as JSON (`cd_runs`: command, exit code, timeout flag, output, changed
+  file paths and sizes, skipped paths, seconds, who ran it and when), secret-redacted, newest 500 per session, and read
+  back with `GET /code/sessions/:id/runs`. It is deleted with the session.
 - Customers' pipeline fixes never start a container.
 
 ## Scripts (Cloudflare Code Mode)
