@@ -27,6 +27,10 @@ export const MAX_CHOICE = 120;
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
+/** Another model family's tool-call markup: DeepSeek's DSML, chat-template special tokens, and common XML call wrappers. */
+const FOREIGN_MARKUP = /<[｜|](?:DSML|tool|im_|begin|end)[^>\n]*>|<\/?(?:function_calls|tool_calls?|invoke|antml:[a-z_]+)[\s>]|<｜[^>\n]{1,40}｜>/i;
+export const FOREIGN_MARKUP_PROBLEM = "Your reply used a tool-call format that is not ours, so nothing in it was run. Use only the tags listed in the instructions (<read>, <find>, <write>, <edit>, <run>, <code>, <ask>, <done>), each on its own line.";
+
 export function parseReply(text: string): { actions: Action[]; problems: string[]; prose: string } {
   const lines = text.replace(/\r\n/g, "\n").split("\n");
   const actions: Action[] = [];
@@ -123,7 +127,10 @@ export function parseReply(text: string): { actions: Action[]; problems: string[
       break;
     } else if (!/^```/.test(line)) prose.push(lines[i]);
   }
-  return { actions, problems, prose: prose.join("\n").trim() };
+  const text2 = prose.join("\n").trim();
+  // Some models slip into their own tool-call format. Nothing in it is ours, so it would otherwise end the turn as plain text.
+  if (FOREIGN_MARKUP.test(text2)) problems.push(FOREIGN_MARKUP_PROBLEM);
+  return { actions, problems, prose: text2 };
 }
 
 /** Each find must match exactly once; positions are used, so `$&` in a replacement stays literal. */
