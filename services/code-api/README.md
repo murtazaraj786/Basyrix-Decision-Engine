@@ -31,6 +31,18 @@ workflow files in the draft. It acts with the rights of the person who asked (`c
 with the session. Anything shaped like a secret is removed from logs before a model sees them. **Repair** on a failed run
 opens a session on that branch and hands it over.
 
+## The conversation
+
+- **Memory.** Each turn the model is shown the last 20 messages of the session. A message longer than 6,000 characters
+  keeps its first 1,500 and its last 4,500, because a question or a conclusion is usually at the end. The commands an
+  earlier reply ran are carried as one line each (command and whether it failed), and the answers a question offered
+  are carried too; their output and the files it read are not. If the history passes 60,000 characters the oldest
+  messages go first. The model can still read any file again, and every command's full result is in `cd_runs`.
+- **Questions.** The model can stop and ask with an `<ask>` block: the question, then optional answers as `- ` lines
+  (at most six, 120 characters each). The turn ends like `<done>`, the draft stays as it is, and the session shows the
+  answers as buttons under the question until the next message. The person can click one or type their own; either
+  arrives as their next message. If a reply has both `<ask>` and `<done>`, the question wins.
+
 ## Boundaries
 
 - One GitHub App per tenant. The private key is AES-256-GCM encrypted with `CODE_VAULT_KEY`, bound to

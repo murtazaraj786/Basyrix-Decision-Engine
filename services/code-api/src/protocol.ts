@@ -17,9 +17,13 @@ export type Action =
   | { kind: "ci-wait"; run: number }
   | { kind: "ci-rerun"; run: number; failed: boolean }
   | { kind: "ci-run"; workflow: string; inputs: Record<string, string> }
+  | { kind: "ask"; question: string; choices: string[] }
   | { kind: "done"; summary: string };
 
 const MAX_CODE = 20_000;
+export const MAX_QUESTION = 1500;
+export const MAX_CHOICES = 6;
+export const MAX_CHOICE = 120;
 
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
@@ -99,6 +103,19 @@ export function parseReply(text: string): { actions: Action[]; problems: string[
         if (hunks.length) actions.push({ kind: "edit", path, hunks });
         else problems.push(`The edit for ${path} had no complete find and replace pair.`);
       }
+      i = end;
+    } else if (line === "<ask>") {
+      const end = until(i + 1, "ask");
+      if (end < 0) {
+        problems.push("The ask block was not closed, so it was ignored.");
+        break;
+      }
+      // Lines that start with "- " are the offered answers; everything else is the question.
+      const body = lines.slice(i + 1, end);
+      const choices = body.flatMap((l) => (/^\s*-\s+\S/.test(l) ? [l.replace(/^\s*-\s+/, "").trim().slice(0, MAX_CHOICE)] : []));
+      const question = body.filter((l) => !/^\s*-\s+\S/.test(l)).join("\n").trim().slice(0, MAX_QUESTION);
+      if (!question) problems.push("The ask block had no question, so it was ignored.");
+      else actions.push({ kind: "ask", question, choices: [...new Set(choices)].slice(0, MAX_CHOICES) });
       i = end;
     } else if ((m = /^<done>(.*)$/.exec(line))) {
       const rest = [lines[i].trim().slice(6), ...lines.slice(i + 1)].join("\n");

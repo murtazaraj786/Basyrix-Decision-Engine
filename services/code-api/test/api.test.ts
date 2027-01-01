@@ -6,6 +6,7 @@ import { newSecrets, writeProblem } from "../src/guard";
 import { authFor, githubGateway } from "../src/egress";
 import { merge3 } from "../src/merge";
 import { applyEdit, parseReply } from "../src/protocol";
+import { renderHistory } from "../src/agent";
 import type { Env } from "../src/env";
 import { spawn, execFileSync, type ChildProcess } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -248,6 +249,71 @@ describe("pipelines", () => {
   it("rejects repository names that would change the API path", async () => {
     await connect("acme");
     for (const repo of ["octo/..", "octo/app/../../x", "octo", "a b/c"]) expect((await call("acme", "POST", "/code/pipelines/scan", { repo })).status).toBe(422);
+  });
+});
+
+describe("questions and conversation memory", () => {
+  it("lets the model ask a question with answers, keeps the draft, and ends the turn", async () => {
+    const s = await session();
+    replies = [EDIT.replace(/<done>[\s\S]*<\/done>/, "") + '<ask>\nKeep `b` or drop it?\n- Keep it\n- Drop it\n- Keep it\n</ask>'];
+    const done = (await say(s.id)).at(-1);
+    expect(done.type).toBe("done");
+    const last = done.session.messages.at(-1);
+    expect(last.content).toBe("Keep `b` or drop it?");
+    expect(last.steps.find((x: J) => x.kind === "ask")).toMatchObject({ ok: true, choices: ["Keep it", "Drop it"] });
+    expect(done.session.files.map((f: J) => f.path)).toEqual(["src/app.js"]);
+    expect(prompts).toHaveLength(1);
+  });
+  it("shows the model its own question, the answers it offered, and the reply, on the next turn", async () => {
+    const s = await session();
+    replies = ["<ask>\nWhich database?\n- SQLite\n- Postgres\n</ask>"];
+    await say(s.id);
+    replies = ["<done>\nUsing Postgres.\n</done>"];
+    await say(s.id, "Postgres");
+    const text = prompts.at(-1)!.prompt;
+    expect(text).toContain("You: Which database?");
+    expect(text).toContain("(answers you offered: SQLite | Postgres)");
+    expect(text).toContain("The person now asks:\nPostgres");
+  });
+  it("ends a turn on a question even if the model also says it is done", async () => {
+    const s = await session();
+    replies = ["<ask>\nAnything else?\n</ask>\n<done>\nAll done.\n</done>"];
+    const last = (await say(s.id)).at(-1).session.messages.at(-1);
+    expect(last.content).toBe("Anything else?");
+  });
+  it("reads an ask block whole or not at all, and keeps answers short and few", () => {
+    expect(parseReply("<ask>\nWhich?\n- a\n- b\n- a\n</ask>").actions).toEqual([{ kind: "ask", question: "Which?", choices: ["a", "b"] }]);
+    expect(parseReply("<ask>\nWhich?\n- a").actions).toEqual([]);
+    expect(parseReply("<ask>\nWhich?").problems).toHaveLength(1);
+    expect(parseReply("<ask>\n- only an answer\n</ask>")).toMatchObject({ actions: [], problems: [expect.stringContaining("no question")] });
+    const many = parseReply(`<ask>\nQ?\n${Array.from({ length: 9 }, (_, i) => `- option ${i}`).join("\n")}\n- ${"x".repeat(300)}\n</ask>`).actions[0] as J;
+    expect(many.choices).toHaveLength(6);
+    expect(parseReply(`<ask>\nQ?\n- ${"x".repeat(300)}\n</ask>`).actions[0]).toMatchObject({ choices: ["x".repeat(120)] });
+  });
+  const msg = (role: "user" | "assistant", content: string, steps: J[] = []) => ({ role, content, steps, created_at: "" }) as never;
+  it("remembers the last twenty messages, and the end of a long one where its question is", () => {
+    const many = Array.from({ length: 30 }, (_, i) => msg(i % 2 ? "assistant" : "user", `message ${i}`));
+    const text = renderHistory(many);
+    expect(text).toContain("message 10");
+    expect(text).toContain("message 29");
+    expect(text).not.toContain("message 9\n");
+    const long = renderHistory([msg("assistant", "START " + "x".repeat(20_000) + " END: which one do you want?")]);
+    expect(long).toContain("START");
+    expect(long).toContain("END: which one do you want?");
+    expect(long).toContain("left out");
+    expect(long.length).toBeLessThan(7000);
+  });
+  it("carries what earlier commands ran, even though their output is not kept", () => {
+    const text = renderHistory([msg("assistant", "Ran the tests.", [{ kind: "run", text: "npm test (exit 1)", ok: false, output: "secret-looking output" }, { kind: "edit", text: "src/a.ts", ok: true }])]);
+    expect(text).toContain("npm test (exit 1) (failed)");
+    expect(text).not.toContain("secret-looking output");
+    expect(text).not.toContain("src/a.ts");
+  });
+  it("drops the oldest messages first when the history outgrows its budget", () => {
+    const text = renderHistory(Array.from({ length: 20 }, (_, i) => msg("user", `#${i} ` + "y".repeat(5900))));
+    expect(text.length).toBeLessThan(62_000);
+    expect(text).toContain("#19 ");
+    expect(text).not.toContain("#0 ");
   });
 });
 
