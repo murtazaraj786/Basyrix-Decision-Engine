@@ -167,6 +167,15 @@ export async function createSession(db: D1Database, s: Pick<Session, "tenant_id"
     .run();
   return (await getSession(db, s.tenant_id, id))!;
 }
+/** Sessions whose last change is between `newest` and `oldest` (ISO times) and that nobody holds the write lock on.
+ * Only the container of such a session is cleaned up; the session and its drafts stay in D1. */
+export async function idleSessionIds(db: D1Database, oldest: string, newest: string, lockedAfterMs: number, limit: number): Promise<string[]> {
+  const r = await db
+    .prepare("SELECT id FROM cd_sessions WHERE updated_at >= ? AND updated_at < ? AND lock_ms < ? ORDER BY updated_at LIMIT ?")
+    .bind(oldest, newest, lockedAfterMs, limit)
+    .all<{ id: string }>();
+  return r.results.map((x) => x.id);
+}
 export const getSession = (db: D1Database, tenant: string, id: string) => db.prepare("SELECT * FROM cd_sessions WHERE tenant_id = ? AND id = ?").bind(tenant, id).first<Session>();
 export async function listSessions(db: D1Database, tenant: string, fixesOnly: boolean): Promise<Session[]> {
   const r = await db.prepare(`SELECT * FROM cd_sessions WHERE tenant_id = ? ${fixesOnly ? "AND kind = 'fix'" : ""} ORDER BY updated_at DESC LIMIT 50`).bind(tenant).all<Session>();

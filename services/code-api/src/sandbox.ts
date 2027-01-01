@@ -1,7 +1,7 @@
 /** Talks to a session's container. Results are untrusted: callers check paths and content before using them. */
 import { ApiError, type Env } from "./env";
 import { MAX_FILE } from "./guard";
-import type { Draft } from "./store";
+import { ensureSchema, idleSessionIds, type Draft } from "./store";
 
 export const RUN_SECONDS = 180;
 export interface RunResult {
@@ -52,4 +52,32 @@ export async function runInSandbox(env: Env, session: { id: string; head_sha: st
 
 export async function destroySandbox(env: Env, id: string): Promise<void> {
   await env.SANDBOX?.getByName(id).destroy().catch(() => {});
+}
+
+/** Sessions untouched for this long have their container deallocated. The next command starts a fresh one and
+ * reloads the draft from D1, exactly as after a 10 minute sleep, so nothing is lost. */
+export const IDLE_CLEANUP_HOURS = 24;
+/** The sweep runs hourly and looks at the two hours after the cut-off, so a skipped run still catches every session. */
+const SWEEP_WINDOW_HOURS = 2;
+const SWEEP_LIMIT = 200;
+
+export async function reapIdleSandboxes(env: Env, nowMs: number = Date.now()): Promise<number> {
+  if (!env.SANDBOX) return 0;
+  const hour = 3_600_000;
+  const newest = new Date(nowMs - IDLE_CLEANUP_HOURS * hour).toISOString();
+  const oldest = new Date(nowMs - (IDLE_CLEANUP_HOURS + SWEEP_WINDOW_HOURS) * hour).toISOString();
+  await ensureSchema(env.CODE_DB);
+  // A session someone is writing to right now (lock taken in the last 15 minutes) is left alone.
+  const ids = await idleSessionIds(env.CODE_DB, oldest, newest, nowMs - 15 * 60_000, SWEEP_LIMIT);
+  let done = 0;
+  for (const id of ids) {
+    try {
+      await env.SANDBOX.getByName(id).destroy();
+      done++;
+    } catch (e) {
+      console.error("code-api idle cleanup", id, String(e instanceof Error ? e.message : e).slice(0, 200));
+    }
+  }
+  if (ids.length) console.log(`code-api idle cleanup: ${done} of ${ids.length} containers deallocated`);
+  return done;
 }
