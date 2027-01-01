@@ -65,6 +65,9 @@ started the first time the model runs a command.
   idle minutes, is deallocated by an hourly sweep once its session has been untouched for 24 hours (the session and draft
   stay; the next command starts a fresh container), and is destroyed with the session. Its disk is disposable: the draft
   is in D1.
+- Every command's result is kept with its session as JSON (`cd_runs`, newest 500 per session): the command, exit code,
+  timeout flag, output, which files it changed or deleted (path and size, not content), skipped paths, seconds and who
+  ran it. Secrets are removed first. `GET /code/sessions/:id/runs` returns them; they go when the session is deleted.
 - Customers' pipeline fixes never start a container.
 
 ## Scripts (Cloudflare Code Mode)

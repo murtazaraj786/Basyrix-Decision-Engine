@@ -542,6 +542,36 @@ describe("session container", () => {
     await call("admin", "DELETE", `/code/sessions/${s.id}`);
     expect(destroyed).toEqual([s.id]);
   });
+  it("keeps every command's result as JSON with the session, redacted, and removes it with the session", async () => {
+    const s = await session();
+    const token = "ghp_" + "a".repeat(36);
+    replies = [`<run>\necho out-$((1+1)); echo ${token}; echo n > made.txt; exit 3\n</run>`, "<run>\ntrue\n</run>", "<done>\nok\n</done>"];
+    await say(s.id);
+    const { status, json } = await call("admin", "GET", `/code/sessions/${s.id}/runs`);
+    expect(status).toBe(200);
+    expect(json.runs).toHaveLength(2);
+    expect(json.runs[0]).toMatchObject({ actor: expect.any(String), created_at: expect.any(String), result: { code: 3, timed_out: false, skipped: [] } });
+    expect(json.runs[0].result.output).toContain("out-2");
+    expect(json.runs[0].result.output).not.toContain(token);
+    expect(json.runs[0].result.output).toContain("[GitHub token removed]");
+    expect(json.runs[0].command).not.toContain(token);
+    expect(json.runs[0].result.files).toEqual([{ path: "made.txt", deleted: false, bytes: 2 }]);
+    expect(json.runs[0].result.seconds).toBeGreaterThanOrEqual(0);
+    expect(json.runs[1].result.code).toBe(0);
+    // Another workspace cannot read them, and they go with the session.
+    expect((await call("acme", "GET", `/code/sessions/${s.id}/runs`)).status).toBe(404);
+    await call("admin", "DELETE", `/code/sessions/${s.id}`);
+    expect((env.CODE_DB as J).raw.prepare("SELECT COUNT(*) AS n FROM cd_runs").get()).toEqual({ n: 0 });
+  });
+  it("records a run even when the container never answers", async () => {
+    const s = await session();
+    env.SANDBOX = { getByName: () => ({ fetch: async () => { throw new Error("down"); }, destroy: async () => {}, useGithub: async () => {} }) };
+    replies = ["<run>\ntrue\n</run>", "<done>\nok\n</done>"];
+    await say(s.id);
+    const runs = (await call("admin", "GET", `/code/sessions/${s.id}/runs`)).json.runs;
+    expect(runs).toHaveLength(1);
+    expect(runs[0].result).toMatchObject({ code: null, output: "", error: expect.stringContaining("did not respond") });
+  }, 20_000);
   it("gives commands no Basyrix or GitHub credential, and refuses a download from another host", async () => {
     const s = await session();
     replies = ["<run>\nenv; cat /proc/$PPID/environ | tr '\\0' '\\n'\n</run>", "<done>\nok\n</done>"];
