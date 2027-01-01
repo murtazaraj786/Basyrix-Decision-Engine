@@ -702,12 +702,12 @@
   {
     "path": "services/code-api/src/store.ts",
     "rule": "platform-storage",
-    "fingerprint": "efc7fc5371fa1807fdcd647ccd8b460f3389c1d8926adfeabb06f3648965f6a8"
+    "fingerprint": "044abfb4bd92ef72f6a871796e975b9537774345c1d9d8bb4f8233e6746927a2"
   },
   {
     "path": "services/code-api/src/store.ts",
     "rule": "random",
-    "fingerprint": "5cb2d64543d05319e27529476e5f071e793ea1e77d11487b7cec2acac933e8a0"
+    "fingerprint": "0eabf6e3d943c149a866e3dea51feaea71f60e449a07e9d03b73410637b30775"
   },
   {
     "path": "services/code-api/src/store.ts",
@@ -1298,11 +1298,6 @@
     "path": "services/shared/auth/token-keys.ts",
     "rule": "webcrypto",
     "fingerprint": "07eee0fb68b43787ef07f3ff8fcaa83b94a3b3b92c23dd23da1f6567cd556692"
-  },
-  {
-    "path": "services/shared/graph.ts",
-    "rule": "platform-storage",
-    "fingerprint": "9e22a59899546b590a649ed544b3705e836058c94c149e83444bae51171bfd5d"
   },
   {
     "path": "services/shared/migrate.ts",
